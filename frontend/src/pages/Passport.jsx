@@ -1,0 +1,254 @@
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Clock,
+  Leaf,
+  MapPin,
+  Printer,
+  Recycle,
+  Search,
+  ShieldCheck,
+} from 'lucide-react';
+import { api, assetUrl, formatDate, formatINR } from '../api.js';
+import { PlasticBadge, StatusBadge } from '../components/StatusBadge.jsx';
+
+export default function Passport({ showToast }) {
+  const { batchCode } = useParams();
+  const navigate = useNavigate();
+  const [passport, setPassport] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [lookupCode, setLookupCode] = useState(batchCode || 'RTK-2026-1001');
+
+  useEffect(() => {
+    const code = batchCode || 'RTK-2026-1001';
+    setLookupCode(code);
+    setLoading(true);
+    api.getPassport(code)
+      .then((data) => setPassport(data))
+      .catch((err) => {
+        setPassport(null);
+        showToast(err.message || 'Passport not found.', 'error');
+      })
+      .finally(() => setLoading(false));
+  }, [batchCode]);
+
+  const handleLookup = (e) => {
+    e.preventDefault();
+    if (lookupCode.trim()) {
+      navigate(`/passport/${encodeURIComponent(lookupCode.trim().toUpperCase())}`);
+    }
+  };
+
+  return (
+    <div className="stack-lg">
+      <div className="page-header no-print">
+        <div>
+          <Link to="/marketplace" className="btn btn-ghost btn-sm mb-1">
+            <ArrowLeft size={15} /> Back to Marketplace
+          </Link>
+          <h1>QR-Based Plastic Impact Passport</h1>
+          <p className="page-subtitle">
+            Digital identity and full traceability record for every plastic waste batch — from seller scan to recycler verification.
+          </p>
+        </div>
+
+        <form className="row-wrap" onSubmit={handleLookup}>
+          <input
+            type="text"
+            value={lookupCode}
+            onChange={(e) => setLookupCode(e.target.value)}
+            placeholder="e.g. RTK-2026-1001"
+            style={{
+              padding: '0.52rem 0.8rem',
+              borderRadius: 10,
+              border: '1px solid #d5d8e6',
+              background: '#fff',
+              width: 190,
+            }}
+          />
+          <button type="submit" className="btn btn-dark btn-sm">
+            <Search size={15} /> Look Up
+          </button>
+          {passport && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => window.print()}>
+              <Printer size={15} /> Print Passport
+            </button>
+          )}
+        </form>
+      </div>
+
+      {loading ? (
+        <div className="card text-muted">Loading Plastic Impact Passport...</div>
+      ) : !passport ? (
+        <div className="card" style={{ textAlign: 'center', padding: '2.5rem' }}>
+          <h3>Passport Not Found</h3>
+          <p className="text-sm text-muted">Try sample batch codes like <strong>RTK-2026-1001</strong>, <strong>RTK-2026-1002</strong>, or <strong>RTK-2026-1003</strong>.</p>
+        </div>
+      ) : (
+        <div className="split-layout">
+          {/* Left: Batch Identity Card + QR */}
+          <div className="stack-md">
+            <div className="card card-dark" style={{ padding: '1.5rem' }}>
+              <div className="row-between mb-2">
+                <div>
+                  <span className="text-xs" style={{ color: '#c4b5fd', letterSpacing: '0.06em', fontWeight: 700 }}>
+                    PLASTIC IMPACT PASSPORT
+                  </span>
+                  <h2 style={{ marginTop: 2 }}>{passport.batch_code}</h2>
+                </div>
+                {passport.is_verified_recycled ? (
+                  <span className="badge" style={{ background: '#10b981', color: '#fff' }}>
+                    <ShieldCheck size={13} /> Verified Recycled
+                  </span>
+                ) : (
+                  <span className="badge" style={{ background: 'rgba(255,255,255,0.16)', color: '#fff' }}>
+                    <Clock size={13} /> In Progress
+                  </span>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', gap: '1.1rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                <img
+                  src={passport.qr_data_url || assetUrl(passport.qr_image_url)}
+                  alt={`QR Code for ${passport.batch_code}`}
+                  style={{
+                    width: 148,
+                    height: 148,
+                    background: '#fff',
+                    padding: 8,
+                    borderRadius: 14,
+                    flexShrink: 0,
+                  }}
+                />
+                <div style={{ flex: 1, minWidth: 180 }}>
+                  <h3 style={{ marginBottom: '0.35rem' }}>{passport.title}</h3>
+                  <div className="row-wrap mb-1">
+                    <PlasticBadge type={passport.plastic_type} />
+                    <StatusBadge status={passport.status} />
+                  </div>
+                  <p className="text-sm" style={{ color: '#ddd6fe', margin: '0.35rem 0 0' }}>
+                    {passport.weight_kg} kg • {passport.quality_grade}
+                  </p>
+                  <p className="text-xs" style={{ color: '#c4b5fd', margin: '0.25rem 0 0', display: 'flex', alignItems: 'center', gap: 5 }}>
+                    <MapPin size={12} /> {passport.location}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid-2">
+              <div className="card card-emerald">
+                <div className="text-xs fw-700" style={{ color: '#065f46' }}>
+                  {passport.is_verified_recycled ? 'Confirmed Payout' : 'Estimated Value'}
+                </div>
+                <div className="value-highlight">
+                  {passport.final_payout
+                    ? formatINR(passport.final_payout)
+                    : `${formatINR(passport.estimated_min_value)}–${formatINR(passport.estimated_max_value)}`}
+                </div>
+              </div>
+              <div className="card card-lavender">
+                <div className="text-xs fw-700" style={{ color: '#5b21b6' }}>
+                  {passport.is_verified_recycled ? 'CO₂ Emissions Avoided' : 'CO₂ Savings Potential'}
+                </div>
+                <div className="value-highlight" style={{ color: '#5b21b6' }}>
+                  ~{passport.co2_potential_kg} kg
+                </div>
+              </div>
+            </div>
+
+            <div className="card">
+              <h3 className="mb-1">Batch Details &amp; AI Notes</h3>
+              <div className="stack-sm text-sm">
+                <div className="row-between"><span className="text-muted">Seller</span><strong>{passport.seller?.name}</strong></div>
+                <div className="row-between"><span className="text-muted">Pickup Mode</span><strong>{passport.pickup_mode}</strong></div>
+                <div className="row-between"><span className="text-muted">AI Confidence</span><strong>{passport.ai_confidence || 0}%</strong></div>
+                <div className="row-between"><span className="text-muted">Listed On</span><strong>{formatDate(passport.created_at)}</strong></div>
+                {passport.recycler_confirmed_at && (
+                  <div className="row-between">
+                    <span className="text-muted">Recycler Verified</span>
+                    <strong style={{ color: '#0f7a4a' }}>{formatDate(passport.recycler_confirmed_at)}</strong>
+                  </div>
+                )}
+              </div>
+              {passport.ai_summary && (
+                <p className="text-xs text-muted mt-2" style={{ marginBottom: 0 }}>
+                  <strong>Scan summary:</strong> {passport.ai_summary}
+                </p>
+              )}
+              {passport.image_path && (
+                <img
+                  src={assetUrl(passport.image_path)}
+                  alt={passport.title}
+                  className="scan-preview mt-2"
+                />
+              )}
+            </div>
+          </div>
+
+          {/* Right: Journey Timeline + Circular Destinations */}
+          <div className="stack-md">
+            <div className="card">
+              <div className="row-between mb-2">
+                <h3>Traceability Journey Timeline</h3>
+                <span className="text-xs text-muted">{passport.events?.length || 0} recorded events</span>
+              </div>
+
+              <div className="timeline">
+                {(passport.events || []).map((ev) => {
+                  const isVerified = ev.stage === 'Recycled & Verified';
+                  return (
+                    <div key={ev.id} className={`timeline-item ${isVerified ? 'verified' : ''}`}>
+                      <span className="timeline-dot" />
+                      <div className="row-between">
+                        <strong className="text-sm" style={{ color: isVerified ? '#065f46' : '#1a0540' }}>
+                          {isVerified && <CheckCircle2 size={14} style={{ verticalAlign: -2, marginRight: 4 }} />}
+                          {ev.stage}
+                        </strong>
+                        <span className="text-xs text-muted">{formatDate(ev.created_at)}</span>
+                      </div>
+                      <p className="text-sm" style={{ margin: '0.25rem 0' }}>{ev.notes}</p>
+                      <span className="text-xs text-muted">
+                        By <strong>{ev.actor_name}</strong> ({ev.actor_role}) • {ev.location}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {passport.circular_recommendations?.recycling && (
+              <div className="card">
+                <div className="row-wrap mb-1">
+                  <Recycle size={18} color="#0f7a4a" />
+                  <h3>Potential Circular Destinations</h3>
+                </div>
+                <p className="text-xs text-muted" style={{ margin: '0 0 0.75rem' }}>
+                  {passport.circular_recommendations.source_label}
+                </p>
+                <div className="grid-2">
+                  {passport.circular_recommendations.recycling.slice(0, 2).map((item) => (
+                    <div key={item.title} className="card card-emerald" style={{ padding: '0.7rem 0.85rem' }}>
+                      <strong className="text-sm">{item.title}</strong>
+                      <p className="text-xs text-muted" style={{ margin: '2px 0 0' }}>{item.detail}</p>
+                    </div>
+                  ))}
+                  {passport.circular_recommendations.upcycling?.slice(0, 2).map((item) => (
+                    <div key={item.title} className="card card-lavender" style={{ padding: '0.7rem 0.85rem' }}>
+                      <strong className="text-sm" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <Leaf size={13} /> {item.title}
+                      </strong>
+                      <p className="text-xs text-muted" style={{ margin: '2px 0 0' }}>{item.detail}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

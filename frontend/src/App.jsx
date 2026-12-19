@@ -1,0 +1,157 @@
+import React, { useEffect, useState } from 'react';
+import { Link, Route, Routes } from 'react-router-dom';
+import { AlertCircle, CheckCircle2, WifiOff } from 'lucide-react';
+import { api } from './api.js';
+import { getOfflineDrafts } from './utils/offlineQueue.js';
+import Navbar from './components/Navbar.jsx';
+import Home from './pages/Home.jsx';
+import Scanner from './pages/Scanner.jsx';
+import Marketplace from './pages/Marketplace.jsx';
+import Logistics from './pages/Logistics.jsx';
+import Passport from './pages/Passport.jsx';
+import Dashboard from './pages/Dashboard.jsx';
+import Profile from './pages/Profile.jsx';
+
+export default function App() {
+  const [users, setUsers] = useState([]);
+  const [activeUser, setActiveUser] = useState(null);
+  const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const [draftCount, setDraftCount] = useState(getOfflineDrafts().length);
+  const [toast, setToast] = useState(null);
+
+  const showToast = (message, type = 'info') => {
+    setToast({ message, type });
+    window.clearTimeout(window.__rtkToastTimer);
+    window.__rtkToastTimer = window.setTimeout(() => setToast(null), 4000);
+  };
+
+  const loadUsers = async (selectUser = null) => {
+    try {
+      const list = await api.getUsers();
+      setUsers(list);
+      if (selectUser) {
+        setActiveUser(selectUser);
+        localStorage.setItem('rethinkr_active_user_id', String(selectUser.id));
+        return;
+      }
+      const savedId = localStorage.getItem('rethinkr_active_user_id');
+      const found = list.find((u) => String(u.id) === savedId);
+      setActiveUser(found || list[0] || null);
+    } catch {
+      // Backend might be temporarily offline
+    }
+  };
+
+  useEffect(() => {
+    loadUsers();
+    const goOnline = () => {
+      setIsOnline(true);
+      showToast('Back online! You can sync any saved offline drafts from the Impact Dashboard.', 'success');
+    };
+    const goOffline = () => setIsOnline(false);
+    const updateDrafts = () => setDraftCount(getOfflineDrafts().length);
+
+    window.addEventListener('online', goOnline);
+    window.addEventListener('offline', goOffline);
+    window.addEventListener('rethinkr-drafts-changed', updateDrafts);
+    return () => {
+      window.removeEventListener('online', goOnline);
+      window.removeEventListener('offline', goOffline);
+      window.removeEventListener('rethinkr-drafts-changed', updateDrafts);
+    };
+  }, []);
+
+  const handleSwitchUser = (user) => {
+    setActiveUser(user);
+    localStorage.setItem('rethinkr_active_user_id', String(user.id));
+  };
+
+  return (
+    <div className="app-shell">
+      <Navbar
+        users={users}
+        activeUser={activeUser}
+        onSwitchUser={handleSwitchUser}
+        isOnline={isOnline}
+        draftCount={draftCount}
+      />
+
+      {!isOnline && (
+        <div className="banner-offline">
+          <WifiOff size={15} />
+          <span>You are offline. You can still save plastic listing drafts locally and sync once internet returns.</span>
+        </div>
+      )}
+
+      <main className="page-container">
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route
+            path="/scan"
+            element={
+              <Scanner
+                activeUser={activeUser}
+                isOnline={isOnline}
+                showToast={showToast}
+                onDraftSaved={() => setDraftCount(getOfflineDrafts().length)}
+              />
+            }
+          />
+          <Route
+            path="/marketplace"
+            element={<Marketplace activeUser={activeUser} showToast={showToast} />}
+          />
+          <Route
+            path="/logistics"
+            element={<Logistics users={users} activeUser={activeUser} showToast={showToast} />}
+          />
+          <Route path="/passport" element={<Passport showToast={showToast} />} />
+          <Route path="/passport/:batchCode" element={<Passport showToast={showToast} />} />
+          <Route
+            path="/dashboard"
+            element={
+              <Dashboard
+                isOnline={isOnline}
+                showToast={showToast}
+                onDraftsChanged={() => setDraftCount(getOfflineDrafts().length)}
+              />
+            }
+          />
+          <Route
+            path="/profile"
+            element={
+              <Profile
+                users={users}
+                activeUser={activeUser}
+                onUserCreated={(user) => loadUsers(user)}
+                onSwitchUser={handleSwitchUser}
+                showToast={showToast}
+              />
+            }
+          />
+          <Route path="*" element={<Home />} />
+        </Routes>
+      </main>
+
+      <footer className="footer">
+        <div className="footer-inner">
+          <span>
+            <strong>RETHINKR</strong> • Team TechZy (B.Tech CSE AI &amp; ML, Pydah College of Engineering) • Innovision AP 2026
+          </span>
+          <div className="row-wrap">
+            <Link to="/passport/RTK-2026-1001" className="text-muted">Sample Passport</Link>
+            <Link to="/dashboard" className="text-muted">Impact Dashboard</Link>
+            <Link to="/profile" className="text-muted">Roles</Link>
+          </div>
+        </div>
+      </footer>
+
+      {toast && (
+        <div className={`toast ${toast.type}`} role="status">
+          {toast.type === 'error' ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}
+          <span>{toast.message}</span>
+        </div>
+      )}
+    </div>
+  );
+}

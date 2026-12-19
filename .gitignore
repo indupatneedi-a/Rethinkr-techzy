@@ -1,0 +1,28 @@
+# Dependencies & virtual environments
+backend/.venv/
+**/__pycache__/
+*.pyc
+frontend/node_modules/
+frontend/dist/
+
+# Secrets & local env
+.env
+backend/.env
+frontend/.env
+frontend/.env.local
+frontend/.env.production
+
+# Local runtime data (auto-created & seeded on startup)
+backend/*.db
+backend/*.db-journal
+backend/uploads/*
+backend/qr_codes/*
+!backend/uploads/.gitkeep
+!backend/qr_codes/.gitkeep
+
+# OS / Editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
