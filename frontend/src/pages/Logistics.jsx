@@ -26,15 +26,20 @@ export default function Logistics({ users, activeUser, showToast }) {
   const [collectorChoice, setCollectorChoice] = useState({});
   const [updatingId, setUpdatingId] = useState(null);
 
-  const collectors = users.filter((u) => u.role === 'collector' || u.role === 'buyer');
-  const recyclers = users.filter((u) => u.role === 'recycler' || u.role === 'municipality');
+  const safeUsers = Array.isArray(users) ? users : [];
+  const collectors = safeUsers.filter((u) => u.role === 'collector' || u.role === 'buyer');
+  const recyclers = safeUsers.filter((u) => u.role === 'recycler' || u.role === 'municipality');
 
   const loadData = async () => {
     setLoading(true);
     try {
       const data = await api.getListings();
+      if (!Array.isArray(data)) {
+        throw new Error('Unexpected response format from /api/listings.');
+      }
       setListings(data.filter((l) => l.status !== 'Listed'));
     } catch (err) {
+      setListings([]);
       showToast(err.message || 'Could not load logistics batches.', 'error');
     } finally {
       setLoading(false);

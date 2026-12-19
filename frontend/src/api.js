@@ -1,10 +1,29 @@
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 
+export function isApiConfigured() {
+  return Boolean(API_BASE) || ['localhost', '127.0.0.1'].includes(window.location.hostname);
+}
+
 async function request(path, options = {}) {
   const url = `${API_BASE}${path}`;
   const resp = await fetch(url, options);
-  const isJson = (resp.headers.get('content-type') || '').includes('application/json');
-  const data = isJson ? await resp.json() : await resp.text();
+  const contentType = resp.headers.get('content-type') || '';
+  const isJson = contentType.includes('application/json');
+
+  if (!isJson) {
+    const text = await resp.text().catch(() => '');
+    if (!resp.ok) {
+      throw new Error(text ? `API error (${resp.status})` : `Request failed (${resp.status})`);
+    }
+    // On static hosts like Netlify, an unset or misconfigured VITE_API_URL hits
+    // the SPA fallback (/* -> /index.html 200) and returns text/html instead of JSON.
+    throw new Error(
+      `Expected JSON from ${path} but received ${contentType || 'non-JSON response'}. ` +
+      'Check that VITE_API_URL points to your deployed RETHINKR FastAPI backend.'
+    );
+  }
+
+  const data = await resp.json();
   if (!resp.ok) {
     const msg = typeof data === 'object' && data?.detail ? data.detail : `Request failed (${resp.status})`;
     throw new Error(msg);

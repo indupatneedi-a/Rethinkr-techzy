@@ -58,9 +58,9 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
         weight_kg: safeWeight,
       })
         .then((res) => {
-          setEstimate(res.value_estimate);
-          setRecommendations(res.circular_recommendations);
-          setSmartMatches(res.smart_matches || []);
+          setEstimate(res?.value_estimate || null);
+          setRecommendations(res?.circular_recommendations || null);
+          setSmartMatches(Array.isArray(res?.smart_matches) ? res.smart_matches : []);
         })
         .catch(() => {});
     }, 220);
@@ -92,9 +92,9 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
       setScanResult(res);
       setPlasticType(res.plastic_type);
       setQualityGrade(res.quality_grade);
-      setEstimate(res.value_estimate);
-      setRecommendations(res.circular_recommendations);
-      setSmartMatches(res.smart_matches || []);
+      setEstimate(res.value_estimate || null);
+      setRecommendations(res.circular_recommendations || null);
+      setSmartMatches(Array.isArray(res.smart_matches) ? res.smart_matches : []);
       if (!title.trim()) {
         setTitle(`${res.quality_grade} ${res.plastic_type} Plastic Batch`);
       }
@@ -256,7 +256,7 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
                   <span className="text-xs fw-700">{scanResult.quality_grade}</span>
                 </div>
                 <p className="text-sm" style={{ margin: '0.35rem 0' }}>{scanResult.summary}</p>
-                {scanResult.detected_items?.length > 0 && (
+                {Array.isArray(scanResult.detected_items) && scanResult.detected_items.length > 0 && (
                   <p className="text-xs text-muted" style={{ margin: '0.25rem 0 0' }}>
                     <strong>Detected cues:</strong> {scanResult.detected_items.join(', ')}
                   </p>
@@ -432,7 +432,7 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
                     <Recycle size={13} /> RECYCLING
                   </div>
                   <div className="grid-2">
-                    {recommendations.recycling.map((item) => (
+                    {Array.isArray(recommendations.recycling) && recommendations.recycling.map((item) => (
                       <div key={item.title} className="card card-emerald" style={{ padding: '0.65rem 0.8rem' }}>
                         <strong className="text-sm">{item.title}</strong>
                         <p className="text-xs text-muted" style={{ margin: '2px 0 0' }}>{item.detail}</p>
@@ -446,7 +446,10 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
                     <Leaf size={13} /> REUSE &amp; UPCYCLING
                   </div>
                   <div className="grid-2">
-                    {[...recommendations.reuse.slice(0, 1), ...recommendations.upcycling.slice(0, 1)].map((item) => (
+                    {[
+                      ...(Array.isArray(recommendations.reuse) ? recommendations.reuse.slice(0, 1) : []),
+                      ...(Array.isArray(recommendations.upcycling) ? recommendations.upcycling.slice(0, 1) : []),
+                    ].map((item) => (
                       <div key={item.title} className="card card-lavender" style={{ padding: '0.65rem 0.8rem' }}>
                         <strong className="text-sm">{item.title}</strong>
                         <p className="text-xs text-muted" style={{ margin: '2px 0 0' }}>{item.detail}</p>

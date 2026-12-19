@@ -69,10 +69,18 @@ export default function Dashboard({ isOnline, showToast, onDraftsChanged }) {
     setSyncing(false);
   };
 
-  const s = impact?.summary;
-  const pipelineEntries = Object.entries(impact?.by_plastic_pipeline || {}).sort((a, b) => b[1] - a[1]);
-  const maxPipelineKg = Math.max(1, ...pipelineEntries.map(([, kg]) => kg));
-  const verifiedEntries = impact?.by_plastic_verified || {};
+  const s = impact?.summary && typeof impact.summary === 'object' ? impact.summary : null;
+  const pipelineObj =
+    impact?.by_plastic_pipeline && typeof impact.by_plastic_pipeline === 'object' && !Array.isArray(impact.by_plastic_pipeline)
+      ? impact.by_plastic_pipeline
+      : {};
+  const pipelineEntries = Object.entries(pipelineObj).sort((a, b) => b[1] - a[1]);
+  const maxPipelineKg = Math.max(1, ...pipelineEntries.map(([, kg]) => Number(kg) || 0));
+  const verifiedEntries =
+    impact?.by_plastic_verified && typeof impact.by_plastic_verified === 'object'
+      ? impact.by_plastic_verified
+      : {};
+  const recentEvents = Array.isArray(impact?.recent_events) ? impact.recent_events : [];
 
   return (
     <div className="stack-lg">
@@ -224,7 +232,7 @@ export default function Dashboard({ isOnline, showToast, onDraftsChanged }) {
             <h3>Recent QR Traceability Activity</h3>
             <Link to="/logistics" className="btn btn-ghost btn-sm">Manage Logistics</Link>
           </div>
-          {(impact?.recent_events || []).map((ev) => (
+          {recentEvents.map((ev) => (
             <Link
               key={ev.id}
               to={`/passport/${ev.batch_code}`}

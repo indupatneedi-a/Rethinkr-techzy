@@ -29,6 +29,9 @@ export default function Profile({ users, activeUser, onUserCreated, onSwitchUser
           ? acceptedMaterials
           : '',
       });
+      if (!res?.user) {
+        throw new Error('Unexpected response from registration API.');
+      }
       await onUserCreated?.(res.user);
       showToast(
         res.existing
@@ -124,9 +127,9 @@ export default function Profile({ users, activeUser, onUserCreated, onSwitchUser
         <div className="card stack-sm">
           <div className="row-wrap mb-1">
             <Users size={20} color="#7c3aed" />
-            <h3>Registered Accounts ({users.length})</h3>
+            <h3>Registered Accounts ({Array.isArray(users) ? users.length : 0})</h3>
           </div>
-          {users.map((u) => {
+          {(Array.isArray(users) ? users : []).map((u) => {
             const isActive = activeUser?.id === u.id;
             return (
               <div

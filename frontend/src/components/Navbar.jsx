@@ -28,6 +28,8 @@ export default function Navbar({
   isOnline,
   draftCount,
 }) {
+  const safeUsers = Array.isArray(users) ? users : [];
+
   return (
     <>
       <header className="topbar">
@@ -75,18 +77,18 @@ export default function Navbar({
               </span>
             )}
 
-            {users.length > 0 && (
+            {safeUsers.length > 0 && (
               <div className="role-switcher" title="Switch active demo role to test every user journey">
                 <UserCircle size={15} color="#5b21b6" />
                 <select
                   aria-label="Active demo user"
                   value={activeUser?.id || ''}
                   onChange={(e) => {
-                    const selected = users.find((u) => String(u.id) === e.target.value);
+                    const selected = safeUsers.find((u) => String(u.id) === e.target.value);
                     if (selected) onSwitchUser(selected);
                   }}
                 >
-                  {users.map((u) => (
+                  {safeUsers.map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.name} ({ROLE_LABELS[u.role] || u.role})
                     </option>

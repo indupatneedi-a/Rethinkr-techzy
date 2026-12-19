@@ -40,8 +40,12 @@ export default function Marketplace({ activeUser, showToast }) {
         status: statusFilter,
         search,
       });
+      if (!Array.isArray(data)) {
+        throw new Error('Unexpected response format from /api/listings.');
+      }
       setListings(data);
     } catch (err) {
+      setListings([]);
       showToast(err.message || 'Could not load marketplace.', 'error');
     } finally {
       setLoading(false);
@@ -172,7 +176,9 @@ export default function Marketplace({ activeUser, showToast }) {
       ) : (
         <div className="grid-3">
           {listings.map((item) => {
-            const topOffer = item.offers?.[0];
+            const offers = Array.isArray(item.offers) ? item.offers : [];
+            const smartMatches = Array.isArray(item.smart_matches) ? item.smart_matches : [];
+            const topOffer = offers[0];
             const isSeller = activeUser?.id === item.seller_id;
             return (
               <article key={item.id} className="card listing-card">
@@ -229,20 +235,20 @@ export default function Marketplace({ activeUser, showToast }) {
                   </div>
                 </div>
 
-                {item.smart_matches?.length > 0 && item.status === 'Listed' && (
+                {smartMatches.length > 0 && item.status === 'Listed' && (
                   <p className="text-xs text-muted" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 5 }}>
                     <Sparkles size={13} color="#7c3aed" />
-                    Top match: <strong>{item.smart_matches[0].name}</strong> ({item.smart_matches[0].match_score}%)
+                    Top match: <strong>{smartMatches[0].name}</strong> ({smartMatches[0].match_score}%)
                   </p>
                 )}
 
                 {/* Existing offers list */}
-                {item.offers?.length > 0 && (
+                {offers.length > 0 && (
                   <div className="stack-sm">
                     <span className="text-xs fw-700 text-muted">
-                      Offers ({item.offers.length})
+                      Offers ({offers.length})
                     </span>
-                    {item.offers.slice(0, 3).map((offer) => (
+                    {offers.slice(0, 3).map((offer) => (
                       <div
                         key={offer.id}
                         style={{

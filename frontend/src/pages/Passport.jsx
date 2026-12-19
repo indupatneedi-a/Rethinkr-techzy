@@ -26,7 +26,12 @@ export default function Passport({ showToast }) {
     setLookupCode(code);
     setLoading(true);
     api.getPassport(code)
-      .then((data) => setPassport(data))
+      .then((data) => {
+        if (!data || typeof data !== 'object' || !data.batch_code) {
+          throw new Error('Unexpected response format from passport API.');
+        }
+        setPassport(data);
+      })
       .catch((err) => {
         setPassport(null);
         showToast(err.message || 'Passport not found.', 'error');
@@ -197,7 +202,7 @@ export default function Passport({ showToast }) {
               </div>
 
               <div className="timeline">
-                {(passport.events || []).map((ev) => {
+                {(Array.isArray(passport.events) ? passport.events : []).map((ev) => {
                   const isVerified = ev.stage === 'Recycled & Verified';
                   return (
                     <div key={ev.id} className={`timeline-item ${isVerified ? 'verified' : ''}`}>
@@ -219,7 +224,7 @@ export default function Passport({ showToast }) {
               </div>
             </div>
 
-            {passport.circular_recommendations?.recycling && (
+            {Array.isArray(passport.circular_recommendations?.recycling) && (
               <div className="card">
                 <div className="row-wrap mb-1">
                   <Recycle size={18} color="#0f7a4a" />
@@ -235,7 +240,7 @@ export default function Passport({ showToast }) {
                       <p className="text-xs text-muted" style={{ margin: '2px 0 0' }}>{item.detail}</p>
                     </div>
                   ))}
-                  {passport.circular_recommendations.upcycling?.slice(0, 2).map((item) => (
+                  {(Array.isArray(passport.circular_recommendations.upcycling) ? passport.circular_recommendations.upcycling : []).slice(0, 2).map((item) => (
                     <div key={item.title} className="card card-lavender" style={{ padding: '0.7rem 0.85rem' }}>
                       <strong className="text-sm" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                         <Leaf size={13} /> {item.title}

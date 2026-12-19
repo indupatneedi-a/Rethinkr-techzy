@@ -12,9 +12,54 @@ import Passport from './pages/Passport.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Profile from './pages/Profile.jsx';
 
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error) {
+    return {
+      hasError: true,
+      message: error?.message || 'An unexpected rendering error occurred.',
+    };
+  }
+
+  componentDidCatch(error) {
+    console.error('RETHINKR UI ErrorBoundary caught:', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="page-container" style={{ maxWidth: 640, paddingTop: '3rem' }}>
+          <div className="card stack-md" style={{ textAlign: 'center' }}>
+            <h2>Something went wrong</h2>
+            <p className="text-sm text-muted">{this.state.message}</p>
+            <div className="row-wrap" style={{ justifyContent: 'center' }}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => window.location.reload()}
+              >
+                Reload App
+              </button>
+              <a href="/" className="btn btn-secondary">
+                Go Home
+              </a>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   const [users, setUsers] = useState([]);
   const [activeUser, setActiveUser] = useState(null);
+  const [apiError, setApiError] = useState('');
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [draftCount, setDraftCount] = useState(getOfflineDrafts().length);
   const [toast, setToast] = useState(null);
@@ -28,8 +73,12 @@ export default function App() {
   const loadUsers = async (selectUser = null) => {
     try {
       const list = await api.getUsers();
+      if (!Array.isArray(list)) {
+        throw new Error('Unexpected response format from /api/users (expected an array).');
+      }
+      setApiError('');
       setUsers(list);
-      if (selectUser) {
+      if (selectUser && typeof selectUser === 'object') {
         setActiveUser(selectUser);
         localStorage.setItem('rethinkr_active_user_id', String(selectUser.id));
         return;
@@ -37,8 +86,11 @@ export default function App() {
       const savedId = localStorage.getItem('rethinkr_active_user_id');
       const found = list.find((u) => String(u.id) === savedId);
       setActiveUser(found || list[0] || null);
-    } catch {
-      // Backend might be temporarily offline
+    } catch (err) {
+      setUsers([]);
+      setApiError(
+        err?.message || 'Unable to reach the RETHINKR backend API. Check VITE_API_URL in your deployment settings.'
+      );
     }
   };
 
@@ -46,6 +98,7 @@ export default function App() {
     loadUsers();
     const goOnline = () => {
       setIsOnline(true);
+      loadUsers();
       showToast('Back online! You can sync any saved offline drafts from the Impact Dashboard.', 'success');
     };
     const goOffline = () => setIsOnline(false);
@@ -67,91 +120,100 @@ export default function App() {
   };
 
   return (
-    <div className="app-shell">
-      <Navbar
-        users={users}
-        activeUser={activeUser}
-        onSwitchUser={handleSwitchUser}
-        isOnline={isOnline}
-        draftCount={draftCount}
-      />
+    <ErrorBoundary>
+      <div className="app-shell">
+        <Navbar
+          users={users}
+          activeUser={activeUser}
+          onSwitchUser={handleSwitchUser}
+          isOnline={isOnline}
+          draftCount={draftCount}
+        />
 
-      {!isOnline && (
-        <div className="banner-offline">
-          <WifiOff size={15} />
-          <span>You are offline. You can still save plastic listing drafts locally and sync once internet returns.</span>
-        </div>
-      )}
-
-      <main className="page-container">
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route
-            path="/scan"
-            element={
-              <Scanner
-                activeUser={activeUser}
-                isOnline={isOnline}
-                showToast={showToast}
-                onDraftSaved={() => setDraftCount(getOfflineDrafts().length)}
-              />
-            }
-          />
-          <Route
-            path="/marketplace"
-            element={<Marketplace activeUser={activeUser} showToast={showToast} />}
-          />
-          <Route
-            path="/logistics"
-            element={<Logistics users={users} activeUser={activeUser} showToast={showToast} />}
-          />
-          <Route path="/passport" element={<Passport showToast={showToast} />} />
-          <Route path="/passport/:batchCode" element={<Passport showToast={showToast} />} />
-          <Route
-            path="/dashboard"
-            element={
-              <Dashboard
-                isOnline={isOnline}
-                showToast={showToast}
-                onDraftsChanged={() => setDraftCount(getOfflineDrafts().length)}
-              />
-            }
-          />
-          <Route
-            path="/profile"
-            element={
-              <Profile
-                users={users}
-                activeUser={activeUser}
-                onUserCreated={(user) => loadUsers(user)}
-                onSwitchUser={handleSwitchUser}
-                showToast={showToast}
-              />
-            }
-          />
-          <Route path="*" element={<Home />} />
-        </Routes>
-      </main>
-
-      <footer className="footer">
-        <div className="footer-inner">
-          <span>
-            <strong>RETHINKR</strong> • Team TechZy (B.Tech CSE AI &amp; ML, Pydah College of Engineering) • Innovision AP 2026
-          </span>
-          <div className="row-wrap">
-            <Link to="/passport/RTK-2026-1001" className="text-muted">Sample Passport</Link>
-            <Link to="/dashboard" className="text-muted">Impact Dashboard</Link>
-            <Link to="/profile" className="text-muted">Roles</Link>
+        {!isOnline && (
+          <div className="banner-offline">
+            <WifiOff size={15} />
+            <span>You are offline. You can still save plastic listing drafts locally and sync once internet returns.</span>
           </div>
-        </div>
-      </footer>
+        )}
 
-      {toast && (
-        <div className={`toast ${toast.type}`} role="status">
-          {toast.type === 'error' ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}
-          <span>{toast.message}</span>
-        </div>
-      )}
-    </div>
+        {isOnline && apiError && (
+          <div className="banner-offline" role="alert">
+            <AlertCircle size={15} />
+            <span>{apiError}</span>
+          </div>
+        )}
+
+        <main className="page-container">
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route
+              path="/scan"
+              element={
+                <Scanner
+                  activeUser={activeUser}
+                  isOnline={isOnline}
+                  showToast={showToast}
+                  onDraftSaved={() => setDraftCount(getOfflineDrafts().length)}
+                />
+              }
+            />
+            <Route
+              path="/marketplace"
+              element={<Marketplace activeUser={activeUser} showToast={showToast} />}
+            />
+            <Route
+              path="/logistics"
+              element={<Logistics users={users} activeUser={activeUser} showToast={showToast} />}
+            />
+            <Route path="/passport" element={<Passport showToast={showToast} />} />
+            <Route path="/passport/:batchCode" element={<Passport showToast={showToast} />} />
+            <Route
+              path="/dashboard"
+              element={
+                <Dashboard
+                  isOnline={isOnline}
+                  showToast={showToast}
+                  onDraftsChanged={() => setDraftCount(getOfflineDrafts().length)}
+                />
+              }
+            />
+            <Route
+              path="/profile"
+              element={
+                <Profile
+                  users={users}
+                  activeUser={activeUser}
+                  onUserCreated={(user) => loadUsers(user)}
+                  onSwitchUser={handleSwitchUser}
+                  showToast={showToast}
+                />
+              }
+            />
+            <Route path="*" element={<Home />} />
+          </Routes>
+        </main>
+
+        <footer className="footer">
+          <div className="footer-inner">
+            <span>
+              <strong>RETHINKR</strong> • Team TechZy (B.Tech CSE AI &amp; ML, Pydah College of Engineering) • Innovision AP 2026
+            </span>
+            <div className="row-wrap">
+              <Link to="/passport/RTK-2026-1001" className="text-muted">Sample Passport</Link>
+              <Link to="/dashboard" className="text-muted">Impact Dashboard</Link>
+              <Link to="/profile" className="text-muted">Roles</Link>
+            </div>
+          </div>
+        </footer>
+
+        {toast && (
+          <div className={`toast ${toast.type}`} role="status">
+            {toast.type === 'error' ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}
+            <span>{toast.message}</span>
+          </div>
+        )}
+      </div>
+    </ErrorBoundary>
   );
 }
