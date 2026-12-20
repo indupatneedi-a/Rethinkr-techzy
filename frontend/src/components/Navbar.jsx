@@ -26,6 +26,7 @@ export default function Navbar({
   activeUser,
   onSwitchUser,
   isOnline,
+  apiMode,
   draftCount,
 }) {
   const safeUsers = Array.isArray(users) ? users : [];
@@ -66,6 +67,22 @@ export default function Navbar({
             {!isOnline ? (
               <span className="offline-pill" title="Working offline — drafts saved locally">
                 <WifiOff size={13} /> Offline
+              </span>
+            ) : apiMode === 'demo' ? (
+              <span
+                className="text-xs fw-700"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  color: '#5b21b6',
+                  background: '#ede9fe',
+                  padding: '0.24rem 0.6rem',
+                  borderRadius: 999,
+                }}
+                title="Running standalone in your browser with full interactive AI scan, marketplace, logistics, and QR passports"
+              >
+                <span className="online-dot" style={{ background: '#7c3aed' }} /> Demo Mode
               </span>
             ) : (
               <span

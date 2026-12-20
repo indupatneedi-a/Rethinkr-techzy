@@ -24,7 +24,7 @@ export default function QrModal({ listing, onClose }) {
 
         <div className="card card-lavender" style={{ textAlign: 'center', marginBottom: '1rem' }}>
           <img
-            src={assetUrl(listing.qr_image_url)}
+            src={listing.qr_data_url || assetUrl(listing.qr_image_url)}
             alt={`QR code for ${listing.batch_code}`}
             style={{
               width: 210,

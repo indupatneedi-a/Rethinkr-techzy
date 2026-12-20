@@ -183,7 +183,9 @@ export default function Home() {
             <li><strong>Database:</strong> {health?.integrations?.database || 'Checking...'}</li>
           </ul>
           <div className="row-wrap">
-            <span className="badge badge-status-verified"><CheckCircle2 size={12} /> FastAPI + React</span>
+            <span className="badge badge-status-verified">
+              <CheckCircle2 size={12} /> {health?.mode === 'browser-demo' ? 'React + Live Browser Demo' : 'FastAPI + React'}
+            </span>
             <span className="badge badge-hdpe"><Recycle size={12} /> QR Traceability</span>
             <span className="badge badge-pp"><Truck size={12} /> Role-Based Flow</span>
           </div>

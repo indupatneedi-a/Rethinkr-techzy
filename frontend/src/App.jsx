@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, Route, Routes } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, WifiOff } from 'lucide-react';
-import { api } from './api.js';
+import { api, getApiMode } from './api.js';
 import { getOfflineDrafts } from './utils/offlineQueue.js';
 import Navbar from './components/Navbar.jsx';
 import Home from './pages/Home.jsx';
@@ -60,6 +60,7 @@ export default function App() {
   const [users, setUsers] = useState([]);
   const [activeUser, setActiveUser] = useState(null);
   const [apiError, setApiError] = useState('');
+  const [apiMode, setApiMode] = useState(getApiMode());
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [draftCount, setDraftCount] = useState(getOfflineDrafts().length);
   const [toast, setToast] = useState(null);
@@ -103,14 +104,17 @@ export default function App() {
     };
     const goOffline = () => setIsOnline(false);
     const updateDrafts = () => setDraftCount(getOfflineDrafts().length);
+    const updateApiMode = (e) => setApiMode(e?.detail || getApiMode());
 
     window.addEventListener('online', goOnline);
     window.addEventListener('offline', goOffline);
     window.addEventListener('rethinkr-drafts-changed', updateDrafts);
+    window.addEventListener('rethinkr-api-mode', updateApiMode);
     return () => {
       window.removeEventListener('online', goOnline);
       window.removeEventListener('offline', goOffline);
       window.removeEventListener('rethinkr-drafts-changed', updateDrafts);
+      window.removeEventListener('rethinkr-api-mode', updateApiMode);
     };
   }, []);
 
@@ -127,6 +131,7 @@ export default function App() {
           activeUser={activeUser}
           onSwitchUser={handleSwitchUser}
           isOnline={isOnline}
+          apiMode={apiMode}
           draftCount={draftCount}
         />
 
