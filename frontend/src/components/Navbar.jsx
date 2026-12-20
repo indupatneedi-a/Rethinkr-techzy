@@ -2,8 +2,10 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   Camera,
+  Eye,
   Home,
   BarChart3,
+  LogOut,
   Store,
   Truck,
   UserCircle,
@@ -27,6 +29,8 @@ export default function Navbar({
   onSwitchUser,
   isOnline,
   apiMode,
+  entryMode,
+  onSignOut,
   draftCount,
 }) {
   const safeUsers = Array.isArray(users) ? users : [];
@@ -94,6 +98,23 @@ export default function Navbar({
               </span>
             )}
 
+            {entryMode === 'viewer' && (
+              <span
+                className="text-xs fw-700 hide-mobile"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  color: '#065f46',
+                  background: '#d1fae5',
+                  padding: '0.24rem 0.58rem',
+                  borderRadius: 999,
+                }}
+              >
+                <Eye size={12} /> Viewer
+              </span>
+            )}
+
             {safeUsers.length > 0 && (
               <div className="role-switcher" title="Switch active demo role to test every user journey">
                 <UserCircle size={15} color="#5b21b6" />
@@ -112,6 +133,19 @@ export default function Navbar({
                   ))}
                 </select>
               </div>
+            )}
+
+            {onSignOut && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={onSignOut}
+                title={entryMode === 'viewer' ? 'Back to Login / Sign Up' : 'Sign Out'}
+                aria-label={entryMode === 'viewer' ? 'Back to Login / Sign Up' : 'Sign Out'}
+                style={{ padding: '0.36rem 0.55rem' }}
+              >
+                <LogOut size={15} />
+              </button>
             )}
           </div>
         </div>

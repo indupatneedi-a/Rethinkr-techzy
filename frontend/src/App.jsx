@@ -11,6 +11,7 @@ import Logistics from './pages/Logistics.jsx';
 import Passport from './pages/Passport.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Profile from './pages/Profile.jsx';
+import WelcomeAuth from './pages/WelcomeAuth.jsx';
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -56,9 +57,19 @@ class ErrorBoundary extends React.Component {
   }
 }
 
+const ENTRY_MODE_KEY = 'rethinkr_entry_mode_v1';
+
 export default function App() {
   const [users, setUsers] = useState([]);
   const [activeUser, setActiveUser] = useState(null);
+  const [entryMode, setEntryMode] = useState(() => {
+    try {
+      const saved = localStorage.getItem(ENTRY_MODE_KEY);
+      return saved === 'user' || saved === 'viewer' ? saved : null;
+    } catch {
+      return null;
+    }
+  });
   const [apiError, setApiError] = useState('');
   const [apiMode, setApiMode] = useState(getApiMode());
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -123,6 +134,60 @@ export default function App() {
     localStorage.setItem('rethinkr_active_user_id', String(user.id));
   };
 
+  const handleAuthenticated = async (user, action = 'login') => {
+    await loadUsers(user);
+    setEntryMode('user');
+    try {
+      localStorage.setItem(ENTRY_MODE_KEY, 'user');
+    } catch {
+      // Ignore storage restrictions
+    }
+    showToast(
+      action === 'signup'
+        ? `Account created! Welcome to RETHINKR, ${user.name}.`
+        : `Welcome back, ${user.name}!`,
+      'success'
+    );
+  };
+
+  const handleEnterAsViewer = () => {
+    setEntryMode('viewer');
+    try {
+      localStorage.setItem(ENTRY_MODE_KEY, 'viewer');
+    } catch {
+      // Ignore storage restrictions
+    }
+    showToast('Entered RETHINKR as a Viewer — explore everything freely!', 'info');
+  };
+
+  const handleSignOut = () => {
+    setEntryMode(null);
+    try {
+      localStorage.removeItem(ENTRY_MODE_KEY);
+    } catch {
+      // Ignore storage restrictions
+    }
+  };
+
+  if (!entryMode) {
+    return (
+      <ErrorBoundary>
+        <WelcomeAuth
+          users={users}
+          onAuthenticated={handleAuthenticated}
+          onEnterAsViewer={handleEnterAsViewer}
+          showToast={showToast}
+        />
+        {toast && (
+          <div className={`toast ${toast.type}`} role="status">
+            {toast.type === 'error' ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}
+            <span>{toast.message}</span>
+          </div>
+        )}
+      </ErrorBoundary>
+    );
+  }
+
   return (
     <ErrorBoundary>
       <div className="app-shell">
@@ -132,6 +197,8 @@ export default function App() {
           onSwitchUser={handleSwitchUser}
           isOnline={isOnline}
           apiMode={apiMode}
+          entryMode={entryMode}
+          onSignOut={handleSignOut}
           draftCount={draftCount}
         />
 
