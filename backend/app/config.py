@@ -14,8 +14,8 @@ DATABASE_PATH = os.getenv("DATABASE_PATH", str(BASE_DIR / "rethinkr.db"))
 if not os.path.isabs(DATABASE_PATH):
     DATABASE_PATH = str(BASE_DIR / DATABASE_PATH)
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash").strip()
+GEMINI_API_KEY = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip()
 
 WATSONX_API_KEY = os.getenv("WATSONX_API_KEY", "").strip()
 WATSONX_PROJECT_ID = os.getenv("WATSONX_PROJECT_ID", "").strip()

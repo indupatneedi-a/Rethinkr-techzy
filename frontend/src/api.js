@@ -120,31 +120,22 @@ export const api = {
       () => localApi.estimate(payload)
     ),
 
-  scanImage: (file, weightKg, hint, fileHash = '') => {
+  scanImage: (file, weightKg, fileHash = '') => {
     const fd = new FormData();
     fd.append('image', file);
     const numericWeight = Number(weightKg);
     if (Number.isFinite(numericWeight) && numericWeight > 0) {
       fd.append('weight_kg', String(numericWeight));
     }
-    fd.append('hint', hint || '');
     if (fileHash) {
       fd.append('file_hash', fileHash);
     }
-    return callWithFallback(
-      '/api/ai/scan',
-      {
-        method: 'POST',
-        body: fd,
-      },
-      () =>
-        localApi.scanImage(
-          file,
-          Number.isFinite(numericWeight) && numericWeight > 0 ? numericWeight : null,
-          hint,
-          fileHash
-        )
-    );
+    // Always invoke the real FastAPI + Gemini multimodal endpoint.
+    // Never fall back to simulated or browser-guessed classifications.
+    return request('/api/ai/scan', {
+      method: 'POST',
+      body: fd,
+    });
   },
 
   getListings: ({ plasticType = 'ALL', status = 'ALL', search = '' } = {}) => {

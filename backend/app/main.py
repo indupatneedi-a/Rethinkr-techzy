@@ -13,6 +13,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .ai_service import (
+    GeminiAnalysisError,
+    GeminiNotConfiguredError,
     analyze_plastic_image,
     calculate_value_estimate,
     get_active_model_key,
@@ -21,6 +23,7 @@ from .ai_service import (
 from .config import (
     CORS_ORIGINS,
     GEMINI_API_KEY,
+    GEMINI_MODEL,
     PLASTIC_MARKET_RATES,
     QUALITY_MULTIPLIERS,
     QR_CODES_DIR,
@@ -177,7 +180,7 @@ def health_check():
         "status": "ok",
         "app": "RETHINKR API",
         "integrations": {
-            "gemini_api": "configured" if GEMINI_API_KEY else "demo-fallback (local Pillow analysis)",
+            "gemini_api": f"configured ({GEMINI_MODEL})" if GEMINI_API_KEY else "not configured (GEMINI_API_KEY required)",
             "watsonx_ai": "configured" if WATSONX_API_KEY else "planned (local circular engine active)",
             "database": "supabase-configured" if SUPABASE_URL else "sqlite-local (supabase_schema.sql ready)",
         },
@@ -243,7 +246,6 @@ def estimate_value(payload: EstimateRequest):
 async def scan_plastic(
     image: UploadFile = File(...),
     weight_kg: Optional[float] = Form(default=None),
-    hint: str = Form(""),
     file_hash: str = Form(""),
 ):
     if not image.content_type or not image.content_type.startswith("image/"):
@@ -259,17 +261,25 @@ async def scan_plastic(
     computed_hash = hashlib.sha256(raw_bytes).hexdigest()
     clean_client_hash = file_hash.strip().lower()
     image_hash = clean_client_hash if (len(clean_client_hash) >= 16 and len(clean_client_hash) <= 128) else computed_hash
-    hint_normalized = " ".join(hint.lower().split())
     model_key = get_active_model_key()
-    cache_key = f"{image_hash}:{model_key}:{hint_normalized}"
+    cache_key = f"{image_hash}:{model_key}"
     safe_weight = float(weight_kg) if (weight_kg is not None and float(weight_kg) > 0) else None
+
+    if not GEMINI_API_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Automatic plastic identification requires GEMINI_API_KEY to be configured on the backend server. "
+                "Add GEMINI_API_KEY to backend/.env (or your host environment variables) and restart the backend."
+            ),
+        )
 
     with get_conn() as conn:
         cached = get_cached_scan(conn, cache_key)
         if cached is not None:
             matches = (
                 []
-                if cached.get("is_uncertain")
+                if not cached.get("is_rate_supported")
                 else list_smart_buyer_matches(conn, cached["plastic_type"], safe_weight)
             )
             return {
@@ -292,10 +302,12 @@ async def scan_plastic(
         analysis = await analyze_plastic_image(
             image_bytes=raw_bytes,
             content_type=image.content_type,
-            filename=image.filename or "",
-            hint=hint,
             weight_kg=safe_weight,
         )
+    except GeminiNotConfiguredError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except GeminiAnalysisError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Could not analyze image: {exc}") from exc
 
@@ -307,19 +319,17 @@ async def scan_plastic(
     }
 
     with get_conn() as conn:
-        # Only cache when the active model itself produced the result (avoid caching transient API fallbacks)
-        if analysis.get("model_key", model_key) == model_key:
-            save_cached_scan(
-                conn=conn,
-                cache_key=cache_key,
-                image_hash=image_hash,
-                model_key=model_key,
-                hint_normalized=hint_normalized,
-                result=response_payload,
-            )
+        save_cached_scan(
+            conn=conn,
+            cache_key=cache_key,
+            image_hash=image_hash,
+            model_key=model_key,
+            hint_normalized="",
+            result=response_payload,
+        )
         matches = (
             []
-            if analysis.get("is_uncertain")
+            if not analysis.get("is_rate_supported")
             else list_smart_buyer_matches(conn, analysis["plastic_type"], safe_weight)
         )
 

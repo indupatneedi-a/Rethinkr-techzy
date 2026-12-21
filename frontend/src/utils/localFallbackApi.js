@@ -1,48 +1,6 @@
 import QRCode from 'qrcode';
-import { computeFileHash } from './imageHash.js';
 
 const STORE_KEY = 'rethinkr_local_store_v1';
-const SCAN_CACHE_KEY = 'rethinkr_scan_cache_v2';
-const BROWSER_MODEL_KEY = 'browser-canvas-demo:deterministic-v2';
-const UNCERTAIN_TYPE = 'UNCERTAIN';
-
-// Shared deterministic keyword rules (aligned with backend/app/ai_service.py)
-const KEYWORD_RULES = [
-  ['PET', /\b(pet|water bottle|beverage bottle|soda bottle|soft drink bottle|mineral water|clear bottle|rpet)\b/i, ['Keyword cue matching PET beverage packaging']],
-  ['HDPE', /\b(hdpe|detergent jug|detergent bottle|milk jug|milk can|jerrycan|jerry can|bleach bottle|shampoo bottle|hdpe drum)\b/i, ['Keyword cue matching rigid HDPE container']],
-  ['PP', /\b(pp|polypropylene|yogurt tub|food tub|pp container|plastic chair|woven sack|ice cream tub)\b/i, ['Keyword cue matching molded PP item']],
-  ['LDPE', /\b(ldpe|shrink wrap|cling wrap|mulch film|bubble wrap|plastic film|carry bag|polythene bag)\b/i, ['Keyword cue matching flexible LDPE film']],
-  ['PVC', /\b(pvc|pvc pipe|conduit pipe|upvc|cpvc|drainage pipe)\b/i, ['Keyword cue matching rigid PVC piping']],
-  ['PS', /\b(ps|polystyrene|thermocol|styrofoam|eps foam)\b/i, ['Keyword cue matching polystyrene foam']],
-];
-
-let memoryScanCache = null;
-
-function readScanCache() {
-  if (memoryScanCache) return memoryScanCache;
-  try {
-    const raw = localStorage.getItem(SCAN_CACHE_KEY);
-    memoryScanCache = raw ? JSON.parse(raw) : {};
-    if (!memoryScanCache || typeof memoryScanCache !== 'object') memoryScanCache = {};
-  } catch {
-    memoryScanCache = {};
-  }
-  return memoryScanCache;
-}
-
-function writeScanCache(cache) {
-  memoryScanCache = cache;
-  try {
-    // Keep cache compact (max 40 entries)
-    const keys = Object.keys(cache);
-    if (keys.length > 40) {
-      keys.slice(0, keys.length - 40).forEach((k) => delete cache[k]);
-    }
-    localStorage.setItem(SCAN_CACHE_KEY, JSON.stringify(cache));
-  } catch {
-    // Fallback to in-memory cache if storage quota is full
-  }
-}
 
 export const PLASTIC_MARKET_RATES = {
   PET: { min: 18, max: 32, co2_per_kg: 1.8, label: 'PET (#1) — Polyethylene Terephthalate' },
@@ -520,75 +478,6 @@ async function hydrateListing(store, row) {
   };
 }
 
-function readImageMetricsAndThumb(file) {
-  return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      const width = img.naturalWidth || img.width || 640;
-      const height = img.naturalHeight || img.height || 480;
-
-      // Analysis canvas (128x128)
-      const canvas = document.createElement('canvas');
-      canvas.width = 128;
-      canvas.height = 128;
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(img, 0, 0, 128, 128);
-      const data = ctx.getImageData(0, 0, 128, 128).data;
-      const pixels = 128 * 128;
-
-      let rSum = 0; let gSum = 0; let bSum = 0; let sSum = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        const r = data[i]; const g = data[i + 1]; const b = data[i + 2];
-        rSum += r; gSum += g; bSum += b;
-        const mx = Math.max(r, g, b);
-        const mn = Math.min(r, g, b);
-        sSum += mx === 0 ? 0 : ((mx - mn) / mx) * 255;
-      }
-      const rMean = rSum / pixels;
-      const gMean = gSum / pixels;
-      const bMean = bSum / pixels;
-      const sMean = sSum / pixels;
-      const brightness = (rMean + gMean + bMean) / 3;
-
-      let rVar = 0; let gVar = 0; let bVar = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        rVar += (data[i] - rMean) ** 2;
-        gVar += (data[i + 1] - gMean) ** 2;
-        bVar += (data[i + 2] - bMean) ** 2;
-      }
-      const colorVariance = (Math.sqrt(rVar / pixels) + Math.sqrt(gVar / pixels) + Math.sqrt(bVar / pixels)) / 3;
-
-      // Lightweight thumbnail data URL for local preview persistence
-      const thumbCanvas = document.createElement('canvas');
-      const maxDim = 420;
-      let tw = width; let th = height;
-      if (tw > maxDim || th > maxDim) {
-        const scale = maxDim / Math.max(tw, th);
-        tw = Math.max(1, Math.round(tw * scale));
-        th = Math.max(1, Math.round(th * scale));
-      }
-      thumbCanvas.width = tw;
-      thumbCanvas.height = th;
-      thumbCanvas.getContext('2d').drawImage(img, 0, 0, tw, th);
-      let thumbUrl = '';
-      try {
-        thumbUrl = thumbCanvas.toDataURL('image/jpeg', 0.62);
-      } catch {
-        thumbUrl = '';
-      }
-
-      resolve({ width, height, brightness, sMean, colorVariance, thumbUrl });
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      resolve({ width: 0, height: 0, brightness: 135, sMean: 45, colorVariance: 40, thumbUrl: '' });
-    };
-    img.src = url;
-  });
-}
-
 export const localApi = {
   async health() {
     return {
@@ -596,7 +485,7 @@ export const localApi = {
       mode: 'browser-demo',
       app: 'RETHINKR (Live Browser Demo)',
       integrations: {
-        gemini_api: 'Browser canvas analysis active (connect FastAPI + GEMINI_API_KEY for live Gemini Vision)',
+        gemini_api: 'Backend with GEMINI_API_KEY required for automatic plastic identification',
         watsonx_ai: 'RETHINKR circular engine active (watsonx.ai-ready)',
         database: 'Local browser storage active (syncs with FastAPI / Supabase when configured)',
       },
@@ -642,111 +531,10 @@ export const localApi = {
     return { value_estimate: est, circular_recommendations: recs, smart_matches: matches };
   },
 
-  async scanImage(file, weightKg = null, hint = '', fileHash = '') {
-    const store = readStore();
-    const numericWeight = Number(weightKg);
-    const safeWeight = weightKg !== null && weightKg !== '' && Number.isFinite(numericWeight) && numericWeight > 0 ? numericWeight : null;
-
-    const imageHash = (fileHash && String(fileHash).trim().toLowerCase()) || (await computeFileHash(file));
-    const hintNormalized = String(hint || '').toLowerCase().replace(/\s+/g, ' ').trim();
-    const cacheKey = `${imageHash}:${BROWSER_MODEL_KEY}:${hintNormalized}`;
-    const cache = readScanCache();
-
-    if (cache[cacheKey]) {
-      const hit = cache[cacheKey];
-      const matches = hit.is_uncertain ? [] : listSmartBuyerMatches(store, hit.plastic_type, safeWeight);
-      return {
-        ...hit,
-        image_hash: imageHash,
-        cached: true,
-        smart_matches: matches,
-      };
-    }
-
-    const metrics = await readImageMetricsAndThumb(file);
-    const combinedText = `${file?.name || ''} ${hint || ''}`.replace(/[_-]+/g, ' ').trim();
-
-    let qualityGrade;
-    let qualityNote;
-    if (metrics.brightness > 145 && metrics.colorVariance < 58) {
-      qualityGrade = 'Clean'; qualityNote = 'Surface appears bright and uniform with low visible residue.';
-    } else if (metrics.brightness > 105) {
-      qualityGrade = 'Slightly Soiled'; qualityNote = 'Minor surface/lighting variation detected.';
-    } else if (metrics.colorVariance > 72) {
-      qualityGrade = 'Crushed / Mixed'; qualityNote = 'High color/texture variation detected.';
-    } else {
-      qualityGrade = 'Heavily Contaminated'; qualityNote = 'Dark or heavily textured image detected.';
-    }
-
-    let matchedType = null;
-    let matchedItems = [];
-    if (combinedText) {
-      for (const [code, pattern, items] of KEYWORD_RULES) {
-        if (pattern.test(combinedText)) {
-          matchedType = code;
-          matchedItems = items;
-          break;
-        }
-      }
-    }
-
-    let result;
-    if (matchedType) {
-      const est = calculateValueEstimate(matchedType, qualityGrade, safeWeight);
-      const recs = getCircularRecommendations(matchedType, qualityGrade);
-      result = {
-        plastic_type: matchedType,
-        is_uncertain: false,
-        quality_grade: qualityGrade,
-        confidence: null,
-        summary: `Simulated Demo Mode match: explicit text cue suggests ${matchedType}. ${qualityNote} Image pixels alone were not used to verify the polymer — please confirm the resin code (#1–#7) manually.`,
-        detected_items: [
-          ...matchedItems,
-          `Image dimensions: ${metrics.width}×${metrics.height} px`,
-          'Simulated keyword match (not verified)',
-        ],
-        ai_source: 'browser-canvas-demo',
-        ai_source_label: 'Demo Mode — Simulated Keyword Match (Not Verified)',
-        model_key: BROWSER_MODEL_KEY,
-        is_demo_fallback: true,
-        is_simulated: true,
-        image_path: metrics.thumbUrl,
-        image_hash: imageHash,
-        value_estimate: est,
-        circular_recommendations: recs,
-      };
-    } else {
-      result = {
-        plastic_type: UNCERTAIN_TYPE,
-        is_uncertain: true,
-        quality_grade: qualityGrade,
-        confidence: null,
-        summary: `Plastic type uncertain. This image (${metrics.width}×${metrics.height} px) does not provide enough reliable evidence to identify the polymer in Demo Mode — basic color/brightness statistics cannot distinguish resins such as PET, HDPE, PP, LDPE, PVC, or PS. Please select the plastic type manually using its resin code (#1–#7), or configure a live vision model (GEMINI_API_KEY).`,
-        detected_items: [
-          `Image dimensions: ${metrics.width}×${metrics.height} px`,
-          'No visible resin code or unambiguous text cue',
-          'Manual plastic type selection required',
-        ],
-        ai_source: 'browser-canvas-demo',
-        ai_source_label: 'Demo Mode — Simulated Local Analysis (Not Verified)',
-        model_key: BROWSER_MODEL_KEY,
-        is_demo_fallback: true,
-        is_simulated: true,
-        image_path: metrics.thumbUrl,
-        image_hash: imageHash,
-        value_estimate: null,
-        circular_recommendations: null,
-      };
-    }
-
-    cache[cacheKey] = result;
-    writeScanCache(cache);
-
-    return {
-      ...result,
-      cached: false,
-      smart_matches: result.is_uncertain ? [] : listSmartBuyerMatches(store, result.plastic_type, safeWeight),
-    };
+  async scanImage() {
+    throw new Error(
+      'Automatic plastic identification requires the FastAPI backend with GEMINI_API_KEY configured.'
+    );
   },
 
   async getListings({ plasticType = 'ALL', status = 'ALL', search = '' } = {}) {
