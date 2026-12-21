@@ -34,6 +34,18 @@ export default function WelcomeAuth({
   const [busy, setBusy] = useState(false);
 
   const safeUsers = Array.isArray(users) ? users : [];
+  const demoUsers = (() => {
+    const household = safeUsers.find((u) => u.email === 'indu@rethinkr.local') || safeUsers.find((u) => u.role === 'household');
+    const recycler = safeUsers.find((u) => u.email === 'ops@godavarirecyclers.local') || safeUsers.find((u) => u.role === 'recycler');
+    const picked = [household, recycler].filter(Boolean);
+    const unique = picked.filter((u, idx, arr) => arr.findIndex((x) => x.id === u.id) === idx);
+    if (unique.length >= 2) return unique.slice(0, 2);
+    for (const u of safeUsers) {
+      if (unique.length >= 2) break;
+      if (!unique.some((x) => x.id === u.id)) unique.push(u);
+    }
+    return unique;
+  })();
 
   const handleLogin = (e) => {
     e.preventDefault();
@@ -236,11 +248,11 @@ export default function WelcomeAuth({
                 <LogIn size={16} /> Log In to RETHINKR
               </button>
 
-              {safeUsers.length > 0 && (
+              {demoUsers.length > 0 && (
                 <div className="auth-demo-box">
-                  <span className="text-xs fw-700 text-muted">Quick Demo Login (1-tap):</span>
+                  <span className="text-xs fw-700 text-muted">Demo Test Accounts (1-tap):</span>
                   <div className="auth-demo-grid">
-                    {safeUsers.slice(0, 4).map((u) => (
+                    {demoUsers.map((u) => (
                       <button
                         key={u.id}
                         type="button"

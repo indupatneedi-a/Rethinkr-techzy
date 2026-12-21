@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api.js';
 import { compressImage } from '../utils/imageCompress.js';
+import { computeFileHash } from '../utils/imageHash.js';
 import { saveOfflineDraft } from '../utils/offlineQueue.js';
 import { PlasticBadge } from '../components/StatusBadge.jsx';
 import { useLanguage } from '../i18n/LanguageContext.jsx';
@@ -25,12 +26,14 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
   const { t, qualityLabel, pickupLabel } = useLanguage();
   const navigate = useNavigate();
   const [selectedFile, setSelectedFile] = useState(null);
+  const [originalFileHash, setOriginalFileHash] = useState('');
   const [previewUrl, setPreviewUrl] = useState('');
   const [compressionInfo, setCompressionInfo] = useState(null);
   const [hint, setHint] = useState('');
   const [weightKg, setWeightKg] = useState('');
   const [scanning, setScanning] = useState(false);
   const [scanResult, setScanResult] = useState(null);
+  const [scanUncertain, setScanUncertain] = useState(false);
 
   const [title, setTitle] = useState('');
   const [plasticType, setPlasticType] = useState('PET');
@@ -50,7 +53,7 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
   }, [activeUser?.id]);
 
   useEffect(() => {
-    if (!isOnline) return;
+    if (!isOnline || scanUncertain) return;
     const timer = setTimeout(() => {
       api.estimate({
         plastic_type: plasticType,
@@ -64,16 +67,21 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
         .catch(() => {});
     }, 220);
     return () => clearTimeout(timer);
-  }, [plasticType, qualityGrade, isOnline]);
+  }, [plasticType, qualityGrade, isOnline, scanUncertain]);
 
   const handleFileChange = async (e) => {
     const raw = e.target.files?.[0];
     if (!raw) return;
-    const compressed = await compressImage(raw);
+    const [fileHash, compressed] = await Promise.all([
+      computeFileHash(raw),
+      compressImage(raw),
+    ]);
+    setOriginalFileHash(fileHash);
     setSelectedFile(compressed.file);
     setCompressionInfo(compressed);
     setPreviewUrl(URL.createObjectURL(compressed.file));
     setScanResult(null);
+    setScanUncertain(false);
   };
 
   const handleRunScan = async () => {
@@ -91,21 +99,35 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
       const res = await api.scanImage(
         selectedFile,
         Number.isFinite(numericWeight) && numericWeight > 0 ? numericWeight : undefined,
-        hint
+        hint,
+        originalFileHash
       );
+      const isUncertain = Boolean(res.is_uncertain) || String(res.plastic_type || '').toUpperCase() === 'UNCERTAIN';
       setScanResult(res);
-      setPlasticType(res.plastic_type);
-      setQualityGrade(res.quality_grade);
-      setEstimate(res.value_estimate || null);
-      setRecommendations(res.circular_recommendations || null);
-      setSmartMatches(Array.isArray(res.smart_matches) ? res.smart_matches : []);
-      if (!title.trim()) {
-        setTitle(`${res.quality_grade} ${res.plastic_type} Plastic Batch`);
+      setScanUncertain(isUncertain);
+
+      if (isUncertain) {
+        setEstimate(null);
+        setRecommendations(null);
+        setSmartMatches([]);
+        if (res.quality_grade && QUALITY_GRADES.includes(res.quality_grade)) {
+          setQualityGrade(res.quality_grade);
+        }
+        showToast(t('scanner.uncertainToast'), 'info');
+      } else {
+        setPlasticType(res.plastic_type);
+        if (res.quality_grade && QUALITY_GRADES.includes(res.quality_grade)) {
+          setQualityGrade(res.quality_grade);
+        }
+        setEstimate(res.value_estimate || null);
+        setRecommendations(res.circular_recommendations || null);
+        setSmartMatches(Array.isArray(res.smart_matches) ? res.smart_matches : []);
+        if (!title.trim()) {
+          setTitle(`${res.quality_grade} ${res.plastic_type} Plastic Batch`);
+        }
+        const labelSuffix = res.is_simulated || res.is_demo_fallback ? ` (${t('scanner.simulatedBadge')})` : '';
+        showToast(`${res.plastic_type}${labelSuffix}`, 'success');
       }
-      showToast(
-        `${res.plastic_type} (${res.confidence}% ${t('scanner.estConfidence')})`,
-        'success'
-      );
     } catch (err) {
       showToast(err.message || 'Scan failed.', 'error');
     } finally {
@@ -252,28 +274,44 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
               </label>
             </div>
 
-            {scanResult && (
-              <div className={`card mt-2 ${scanResult.is_demo_fallback ? 'card-amber' : 'card-emerald'}`}>
-                <div className="row-between mb-1">
-                  <div className="row-wrap">
-                    <PlasticBadge type={scanResult.plastic_type} />
-                    <span className="badge badge-status-verified">
-                      {scanResult.confidence}% {t('scanner.estConfidence')}
-                    </span>
+            {scanResult && (() => {
+              const isUncertain = Boolean(scanResult.is_uncertain) || String(scanResult.plastic_type || '').toUpperCase() === 'UNCERTAIN';
+              const isSimulated = Boolean(scanResult.is_demo_fallback || scanResult.is_simulated);
+              const hasRealConfidence = !isSimulated && typeof scanResult.confidence === 'number' && scanResult.confidence > 0;
+
+              return (
+                <div className={`card mt-2 ${isUncertain || isSimulated ? 'card-amber' : 'card-emerald'}`}>
+                  <div className="row-between mb-1" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <div className="row-wrap">
+                      <PlasticBadge type={isUncertain ? 'UNCERTAIN' : scanResult.plastic_type} />
+                      {isSimulated && (
+                        <span className="badge" style={{ background: '#fef3c7', color: '#92400e', border: '1px solid #f59e0b' }}>
+                          {t('scanner.simulatedBadge')}
+                        </span>
+                      )}
+                      {hasRealConfidence && (
+                        <span className="badge badge-status-verified">
+                          {scanResult.confidence}% {t('scanner.estConfidence')}
+                        </span>
+                      )}
+                    </div>
+                    {!isUncertain && (
+                      <span className="text-xs fw-700">{qualityLabel(scanResult.quality_grade)}</span>
+                    )}
                   </div>
-                  <span className="text-xs fw-700">{qualityLabel(scanResult.quality_grade)}</span>
-                </div>
-                <p className="text-sm" style={{ margin: '0.35rem 0' }}>{scanResult.summary}</p>
-                {Array.isArray(scanResult.detected_items) && scanResult.detected_items.length > 0 && (
-                  <p className="text-xs text-muted" style={{ margin: '0.25rem 0 0' }}>
-                    <strong>{t('scanner.detectedCues')}</strong> {scanResult.detected_items.join(', ')}
+                  <p className="text-sm" style={{ margin: '0.35rem 0' }}>{scanResult.summary}</p>
+                  {Array.isArray(scanResult.detected_items) && scanResult.detected_items.length > 0 && (
+                    <p className="text-xs text-muted" style={{ margin: '0.25rem 0 0' }}>
+                      <strong>{t('scanner.detectedCues')}</strong> {scanResult.detected_items.join(', ')}
+                    </p>
+                  )}
+                  <p className="text-xs" style={{ margin: '0.45rem 0 0', opacity: 0.85 }}>
+                    {t('scanner.engine')} <strong>{scanResult.ai_source_label}</strong>
+                    {scanResult.cached ? ` • ${t('scanner.cachedResult')}` : ''}
                   </p>
-                )}
-                <p className="text-xs" style={{ margin: '0.45rem 0 0', opacity: 0.85 }}>
-                  {t('scanner.engine')} <strong>{scanResult.ai_source_label}</strong>
-                </p>
-              </div>
-            )}
+                </div>
+              );
+            })()}
           </div>
 
           {smartMatches.length > 0 && (
@@ -320,7 +358,14 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
             <div className="field-row">
               <div className="field">
                 <label htmlFor="plastic-type">{t('scanner.plasticCategory')}</label>
-                <select id="plastic-type" value={plasticType} onChange={(e) => setPlasticType(e.target.value)}>
+                <select
+                  id="plastic-type"
+                  value={plasticType}
+                  onChange={(e) => {
+                    setPlasticType(e.target.value);
+                    setScanUncertain(false);
+                  }}
+                >
                   {PLASTIC_TYPES.map((p) => (
                     <option key={p} value={p}>{p}</option>
                   ))}
@@ -328,7 +373,14 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
               </div>
               <div className="field">
                 <label htmlFor="quality-grade">{t('scanner.visibleCondition')}</label>
-                <select id="quality-grade" value={qualityGrade} onChange={(e) => setQualityGrade(e.target.value)}>
+                <select
+                  id="quality-grade"
+                  value={qualityGrade}
+                  onChange={(e) => {
+                    setQualityGrade(e.target.value);
+                    setScanUncertain(false);
+                  }}
+                >
                   {QUALITY_GRADES.map((g) => (
                     <option key={g} value={g}>{qualityLabel(g)}</option>
                   ))}
@@ -382,7 +434,18 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
               />
             </div>
 
-            {estimate && (() => {
+            {scanUncertain ? (
+              <div className="card card-amber" style={{ padding: '0.9rem 1rem' }}>
+                <div className="stack-sm" style={{ gap: '0.2rem' }}>
+                  <span className="text-xs fw-700" style={{ color: '#92400e' }}>
+                    {t('scanner.uncertainTitle')}
+                  </span>
+                  <span className="text-xs text-muted">
+                    {t('scanner.uncertainRateNote')}
+                  </span>
+                </div>
+              </div>
+            ) : estimate && (() => {
               const ratePerKg = Number(estimate.estimated_rate_per_kg);
               const formattedRate = Number.isFinite(ratePerKg)
                 ? Number(ratePerKg.toFixed(2)).toString()

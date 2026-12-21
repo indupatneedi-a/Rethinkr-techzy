@@ -120,7 +120,7 @@ export const api = {
       () => localApi.estimate(payload)
     ),
 
-  scanImage: (file, weightKg, hint) => {
+  scanImage: (file, weightKg, hint, fileHash = '') => {
     const fd = new FormData();
     fd.append('image', file);
     const numericWeight = Number(weightKg);
@@ -128,13 +128,22 @@ export const api = {
       fd.append('weight_kg', String(numericWeight));
     }
     fd.append('hint', hint || '');
+    if (fileHash) {
+      fd.append('file_hash', fileHash);
+    }
     return callWithFallback(
       '/api/ai/scan',
       {
         method: 'POST',
         body: fd,
       },
-      () => localApi.scanImage(file, Number.isFinite(numericWeight) && numericWeight > 0 ? numericWeight : null, hint)
+      () =>
+        localApi.scanImage(
+          file,
+          Number.isFinite(numericWeight) && numericWeight > 0 ? numericWeight : null,
+          hint,
+          fileHash
+        )
     );
   },
 

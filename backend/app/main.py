@@ -1,3 +1,4 @@
+import hashlib
 import json
 import secrets
 import shutil
@@ -14,6 +15,7 @@ from pydantic import BaseModel, Field
 from .ai_service import (
     analyze_plastic_image,
     calculate_value_estimate,
+    get_active_model_key,
     get_circular_recommendations,
 )
 from .config import (
@@ -27,10 +29,12 @@ from .config import (
     WATSONX_API_KEY,
 )
 from .database import (
+    get_cached_scan,
     get_conn,
     init_db,
     list_smart_buyer_matches,
     row_to_dict,
+    save_cached_scan,
     utc_now_iso,
 )
 from .qr_service import generate_batch_qr_data_url, generate_batch_qr_file, get_passport_url
@@ -240,6 +244,7 @@ async def scan_plastic(
     image: UploadFile = File(...),
     weight_kg: Optional[float] = Form(default=None),
     hint: str = Form(""),
+    file_hash: str = Form(""),
 ):
     if not image.content_type or not image.content_type.startswith("image/"):
         raise HTTPException(status_code=400, detail="Please upload a valid image file (JPEG, PNG, or WebP).")
@@ -250,15 +255,39 @@ async def scan_plastic(
     if len(raw_bytes) > 10 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="Image too large. Max size is 10 MB.")
 
+    # Compute deterministic content hash (preferring original pre-compression hash if provided)
+    computed_hash = hashlib.sha256(raw_bytes).hexdigest()
+    clean_client_hash = file_hash.strip().lower()
+    image_hash = clean_client_hash if (len(clean_client_hash) >= 16 and len(clean_client_hash) <= 128) else computed_hash
+    hint_normalized = " ".join(hint.lower().split())
+    model_key = get_active_model_key()
+    cache_key = f"{image_hash}:{model_key}:{hint_normalized}"
+    safe_weight = float(weight_kg) if (weight_kg is not None and float(weight_kg) > 0) else None
+
+    with get_conn() as conn:
+        cached = get_cached_scan(conn, cache_key)
+        if cached is not None:
+            matches = (
+                []
+                if cached.get("is_uncertain")
+                else list_smart_buyer_matches(conn, cached["plastic_type"], safe_weight)
+            )
+            return {
+                **cached,
+                "image_hash": image_hash,
+                "cached": True,
+                "smart_matches": matches,
+            }
+
     # Save uploaded image so the resulting listing can display it
     ext = Path(image.filename or "scan.jpg").suffix.lower()
     if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
         ext = ".jpg"
-    saved_name = f"scan_{secrets.token_hex(6)}{ext}"
+    saved_name = f"scan_{image_hash[:12]}{ext}"
     saved_path = UPLOADS_DIR / saved_name
-    saved_path.write_bytes(raw_bytes)
+    if not saved_path.exists():
+        saved_path.write_bytes(raw_bytes)
 
-    safe_weight = float(weight_kg) if (weight_kg is not None and float(weight_kg) > 0) else None
     try:
         analysis = await analyze_plastic_image(
             image_bytes=raw_bytes,
@@ -268,15 +297,34 @@ async def scan_plastic(
             weight_kg=safe_weight,
         )
     except Exception as exc:
-        saved_path.unlink(missing_ok=True)
         raise HTTPException(status_code=400, detail=f"Could not analyze image: {exc}") from exc
 
-    with get_conn() as conn:
-        matches = list_smart_buyer_matches(conn, analysis["plastic_type"], safe_weight)
-
-    return {
+    response_payload = {
         **analysis,
         "image_path": f"/uploads/{saved_name}",
+        "image_hash": image_hash,
+        "cached": False,
+    }
+
+    with get_conn() as conn:
+        # Only cache when the active model itself produced the result (avoid caching transient API fallbacks)
+        if analysis.get("model_key", model_key) == model_key:
+            save_cached_scan(
+                conn=conn,
+                cache_key=cache_key,
+                image_hash=image_hash,
+                model_key=model_key,
+                hint_normalized=hint_normalized,
+                result=response_payload,
+            )
+        matches = (
+            []
+            if analysis.get("is_uncertain")
+            else list_smart_buyer_matches(conn, analysis["plastic_type"], safe_weight)
+        )
+
+    return {
+        **response_payload,
         "smart_matches": matches,
     }
 

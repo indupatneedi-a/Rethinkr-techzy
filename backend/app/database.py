@@ -96,6 +96,15 @@ def init_db() -> None:
                 notes TEXT DEFAULT '',
                 created_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS scan_cache (
+                cache_key TEXT PRIMARY KEY,
+                image_hash TEXT NOT NULL,
+                model_key TEXT NOT NULL,
+                hint_normalized TEXT NOT NULL,
+                result_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
             """
         )
 
@@ -309,6 +318,36 @@ def _seed_data(conn: sqlite3.Connection) -> None:
 
 def row_to_dict(row: sqlite3.Row) -> Dict[str, Any]:
     return dict(row) if row is not None else {}
+
+
+def get_cached_scan(conn: sqlite3.Connection, cache_key: str) -> Optional[Dict[str, Any]]:
+    row = conn.execute(
+        "SELECT result_json FROM scan_cache WHERE cache_key = ?",
+        (cache_key,),
+    ).fetchone()
+    if not row:
+        return None
+    try:
+        return json.loads(row["result_json"])
+    except (json.JSONDecodeError, TypeError):
+        return None
+
+
+def save_cached_scan(
+    conn: sqlite3.Connection,
+    cache_key: str,
+    image_hash: str,
+    model_key: str,
+    hint_normalized: str,
+    result: Dict[str, Any],
+) -> None:
+    conn.execute(
+        """
+        INSERT OR REPLACE INTO scan_cache (cache_key, image_hash, model_key, hint_normalized, result_json, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (cache_key, image_hash, model_key, hint_normalized, json.dumps(result), utc_now_iso()),
+    )
 
 
 def list_smart_buyer_matches(conn: sqlite3.Connection, plastic_type: str, weight_kg: Optional[float] = None) -> List[Dict[str, Any]]:

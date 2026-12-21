@@ -1,6 +1,48 @@
 import QRCode from 'qrcode';
+import { computeFileHash } from './imageHash.js';
 
 const STORE_KEY = 'rethinkr_local_store_v1';
+const SCAN_CACHE_KEY = 'rethinkr_scan_cache_v2';
+const BROWSER_MODEL_KEY = 'browser-canvas-demo:deterministic-v2';
+const UNCERTAIN_TYPE = 'UNCERTAIN';
+
+// Shared deterministic keyword rules (aligned with backend/app/ai_service.py)
+const KEYWORD_RULES = [
+  ['PET', /\b(pet|water bottle|beverage bottle|soda bottle|soft drink bottle|mineral water|clear bottle|rpet)\b/i, ['Keyword cue matching PET beverage packaging']],
+  ['HDPE', /\b(hdpe|detergent jug|detergent bottle|milk jug|milk can|jerrycan|jerry can|bleach bottle|shampoo bottle|hdpe drum)\b/i, ['Keyword cue matching rigid HDPE container']],
+  ['PP', /\b(pp|polypropylene|yogurt tub|food tub|pp container|plastic chair|woven sack|ice cream tub)\b/i, ['Keyword cue matching molded PP item']],
+  ['LDPE', /\b(ldpe|shrink wrap|cling wrap|mulch film|bubble wrap|plastic film|carry bag|polythene bag)\b/i, ['Keyword cue matching flexible LDPE film']],
+  ['PVC', /\b(pvc|pvc pipe|conduit pipe|upvc|cpvc|drainage pipe)\b/i, ['Keyword cue matching rigid PVC piping']],
+  ['PS', /\b(ps|polystyrene|thermocol|styrofoam|eps foam)\b/i, ['Keyword cue matching polystyrene foam']],
+];
+
+let memoryScanCache = null;
+
+function readScanCache() {
+  if (memoryScanCache) return memoryScanCache;
+  try {
+    const raw = localStorage.getItem(SCAN_CACHE_KEY);
+    memoryScanCache = raw ? JSON.parse(raw) : {};
+    if (!memoryScanCache || typeof memoryScanCache !== 'object') memoryScanCache = {};
+  } catch {
+    memoryScanCache = {};
+  }
+  return memoryScanCache;
+}
+
+function writeScanCache(cache) {
+  memoryScanCache = cache;
+  try {
+    // Keep cache compact (max 40 entries)
+    const keys = Object.keys(cache);
+    if (keys.length > 40) {
+      keys.slice(0, keys.length - 40).forEach((k) => delete cache[k]);
+    }
+    localStorage.setItem(SCAN_CACHE_KEY, JSON.stringify(cache));
+  } catch {
+    // Fallback to in-memory cache if storage quota is full
+  }
+}
 
 export const PLASTIC_MARKET_RATES = {
   PET: { min: 18, max: 32, co2_per_kg: 1.8, label: 'PET (#1) — Polyethylene Terephthalate' },
@@ -600,67 +642,110 @@ export const localApi = {
     return { value_estimate: est, circular_recommendations: recs, smart_matches: matches };
   },
 
-  async scanImage(file, weightKg = null, hint = '') {
+  async scanImage(file, weightKg = null, hint = '', fileHash = '') {
     const store = readStore();
-    const metrics = await readImageMetricsAndThumb(file);
-    const combinedText = `${file?.name || ''} ${hint || ''}`.toLowerCase();
+    const numericWeight = Number(weightKg);
+    const safeWeight = weightKg !== null && weightKg !== '' && Number.isFinite(numericWeight) && numericWeight > 0 ? numericWeight : null;
 
-    let plasticType;
-    let items;
-    let confidence;
+    const imageHash = (fileHash && String(fileHash).trim().toLowerCase()) || (await computeFileHash(file));
+    const hintNormalized = String(hint || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const cacheKey = `${imageHash}:${BROWSER_MODEL_KEY}:${hintNormalized}`;
+    const cache = readScanCache();
 
-    if (/bottle|pet|water|soda|drink|clear/.test(combinedText)) {
-      plasticType = 'PET'; items = ['Clear beverage bottle', 'Plastic cap/neck ring']; confidence = 82.0;
-    } else if (/jug|detergent|hdpe|milk|can|jerry|cap|drum|tube|lotion|cream/.test(combinedText)) {
-      plasticType = 'HDPE'; items = ['Rigid opaque container', 'Thick HDPE wall']; confidence = 80.0;
-    } else if (/tub|chair|bucket|pp|container|wrapper|cup|crate/.test(combinedText)) {
-      plasticType = 'PP'; items = ['Molded PP container', 'Rigid lid / body']; confidence = 76.0;
-    } else if (/bag|film|ldpe|pouch|sheet|carry|wrap/.test(combinedText)) {
-      plasticType = 'LDPE'; items = ['Flexible plastic film', 'Low-density bag material']; confidence = 75.0;
-    } else if (/pipe|pvc|conduit/.test(combinedText)) {
-      plasticType = 'PVC'; items = ['Rigid piping section', 'PVC extrusion']; confidence = 79.0;
-    } else if (/foam|thermocol|ps|styro/.test(combinedText)) {
-      plasticType = 'PS'; items = ['Expanded foam sheet', 'Polystyrene packaging']; confidence = 74.0;
-    } else if (metrics.brightness > 165 && metrics.sMean < 48) {
-      plasticType = 'PET'; items = ['Translucent/bright plastic form', 'Possible bottle or clear pack']; confidence = 68.5;
-    } else if (metrics.sMean >= 70 && metrics.colorVariance > 42) {
-      plasticType = 'HDPE'; items = ['Opaque colored rigid plastic', 'Possible jug, crate, or cap batch']; confidence = 66.0;
-    } else if (metrics.colorVariance > 55) {
-      plasticType = 'PP'; items = ['Mixed-tone molded plastic', 'Possible household container batch']; confidence = 64.0;
-    } else {
-      plasticType = 'LDPE'; items = ['Soft/low-contrast plastic surface', 'Possible packaging film or bag']; confidence = 61.5;
+    if (cache[cacheKey]) {
+      const hit = cache[cacheKey];
+      const matches = hit.is_uncertain ? [] : listSmartBuyerMatches(store, hit.plastic_type, safeWeight);
+      return {
+        ...hit,
+        image_hash: imageHash,
+        cached: true,
+        smart_matches: matches,
+      };
     }
+
+    const metrics = await readImageMetricsAndThumb(file);
+    const combinedText = `${file?.name || ''} ${hint || ''}`.replace(/[_-]+/g, ' ').trim();
 
     let qualityGrade;
     let qualityNote;
     if (metrics.brightness > 145 && metrics.colorVariance < 58) {
-      qualityGrade = 'Clean'; qualityNote = 'Surface appears fairly bright and uniform with low visible residue.';
+      qualityGrade = 'Clean'; qualityNote = 'Surface appears bright and uniform with low visible residue.';
     } else if (metrics.brightness > 105) {
-      qualityGrade = 'Slightly Soiled'; qualityNote = 'Minor shadows/surface variation detected; quick rinsing can improve offer value.';
+      qualityGrade = 'Slightly Soiled'; qualityNote = 'Minor surface/lighting variation detected.';
     } else if (metrics.colorVariance > 72) {
-      qualityGrade = 'Crushed / Mixed'; qualityNote = 'High color/texture variation suggests mixed or crushed plastic pieces.';
+      qualityGrade = 'Crushed / Mixed'; qualityNote = 'High color/texture variation detected.';
     } else {
-      qualityGrade = 'Heavily Contaminated'; qualityNote = 'Dark or heavily textured image detected; please verify cleanliness manually before listing.';
+      qualityGrade = 'Heavily Contaminated'; qualityNote = 'Dark or heavily textured image detected.';
     }
 
-    const numericWeight = Number(weightKg);
-    const safeWeight = weightKg !== null && weightKg !== '' && Number.isFinite(numericWeight) && numericWeight > 0 ? numericWeight : null;
-    const est = calculateValueEstimate(plasticType, qualityGrade, safeWeight);
-    const recs = getCircularRecommendations(plasticType, qualityGrade);
+    let matchedType = null;
+    let matchedItems = [];
+    if (combinedText) {
+      for (const [code, pattern, items] of KEYWORD_RULES) {
+        if (pattern.test(combinedText)) {
+          matchedType = code;
+          matchedItems = items;
+          break;
+        }
+      }
+    }
+
+    let result;
+    if (matchedType) {
+      const est = calculateValueEstimate(matchedType, qualityGrade, safeWeight);
+      const recs = getCircularRecommendations(matchedType, qualityGrade);
+      result = {
+        plastic_type: matchedType,
+        is_uncertain: false,
+        quality_grade: qualityGrade,
+        confidence: null,
+        summary: `Simulated Demo Mode match: explicit text cue suggests ${matchedType}. ${qualityNote} Image pixels alone were not used to verify the polymer — please confirm the resin code (#1–#7) manually.`,
+        detected_items: [
+          ...matchedItems,
+          `Image dimensions: ${metrics.width}×${metrics.height} px`,
+          'Simulated keyword match (not verified)',
+        ],
+        ai_source: 'browser-canvas-demo',
+        ai_source_label: 'Demo Mode — Simulated Keyword Match (Not Verified)',
+        model_key: BROWSER_MODEL_KEY,
+        is_demo_fallback: true,
+        is_simulated: true,
+        image_path: metrics.thumbUrl,
+        image_hash: imageHash,
+        value_estimate: est,
+        circular_recommendations: recs,
+      };
+    } else {
+      result = {
+        plastic_type: UNCERTAIN_TYPE,
+        is_uncertain: true,
+        quality_grade: qualityGrade,
+        confidence: null,
+        summary: `Plastic type uncertain. This image (${metrics.width}×${metrics.height} px) does not provide enough reliable evidence to identify the polymer in Demo Mode — basic color/brightness statistics cannot distinguish resins such as PET, HDPE, PP, LDPE, PVC, or PS. Please select the plastic type manually using its resin code (#1–#7), or configure a live vision model (GEMINI_API_KEY).`,
+        detected_items: [
+          `Image dimensions: ${metrics.width}×${metrics.height} px`,
+          'No visible resin code or unambiguous text cue',
+          'Manual plastic type selection required',
+        ],
+        ai_source: 'browser-canvas-demo',
+        ai_source_label: 'Demo Mode — Simulated Local Analysis (Not Verified)',
+        model_key: BROWSER_MODEL_KEY,
+        is_demo_fallback: true,
+        is_simulated: true,
+        image_path: metrics.thumbUrl,
+        image_hash: imageHash,
+        value_estimate: null,
+        circular_recommendations: null,
+      };
+    }
+
+    cache[cacheKey] = result;
+    writeScanCache(cache);
 
     return {
-      plastic_type: plasticType,
-      quality_grade: qualityGrade,
-      confidence,
-      summary: `Browser image analysis (${metrics.width}×${metrics.height}px, brightness ${Math.round(metrics.brightness)}/255) suggests ${plasticType}. ${qualityNote} Confirm or adjust the resin type manually.`,
-      detected_items: items,
-      ai_source: 'browser-canvas-demo',
-      ai_source_label: 'Browser Canvas Analysis (Instant Demo Mode)',
-      is_demo_fallback: true,
-      image_path: metrics.thumbUrl,
-      value_estimate: est,
-      circular_recommendations: recs,
-      smart_matches: listSmartBuyerMatches(store, plasticType, safeWeight),
+      ...result,
+      cached: false,
+      smart_matches: result.is_uncertain ? [] : listSmartBuyerMatches(store, result.plastic_type, safeWeight),
     };
   },
 

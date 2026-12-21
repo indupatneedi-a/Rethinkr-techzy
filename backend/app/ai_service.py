@@ -199,6 +199,26 @@ def _extract_json_block(text: str) -> Optional[Dict[str, Any]]:
         return None
 
 
+UNCERTAIN_TYPE = "UNCERTAIN"
+UNCERTAIN_CONFIDENCE_THRESHOLD = 65.0
+
+# Shared deterministic keyword rules (aligned with browser demo mode)
+KEYWORD_RULES = [
+    ("PET", re.compile(r"\b(pet|water bottle|beverage bottle|soda bottle|soft drink bottle|mineral water|clear bottle|rpet)\b", re.I), ["Keyword cue matching PET beverage packaging"]),
+    ("HDPE", re.compile(r"\b(hdpe|detergent jug|detergent bottle|milk jug|milk can|jerrycan|jerry can|bleach bottle|shampoo bottle|hdpe drum)\b", re.I), ["Keyword cue matching rigid HDPE container"]),
+    ("PP", re.compile(r"\b(pp|polypropylene|yogurt tub|food tub|pp container|plastic chair|woven sack|ice cream tub)\b", re.I), ["Keyword cue matching molded PP item"]),
+    ("LDPE", re.compile(r"\b(ldpe|shrink wrap|cling wrap|mulch film|bubble wrap|plastic film|carry bag|polythene bag)\b", re.I), ["Keyword cue matching flexible LDPE film"]),
+    ("PVC", re.compile(r"\b(pvc|pvc pipe|conduit pipe|upvc|cpvc|drainage pipe)\b", re.I), ["Keyword cue matching rigid PVC piping"]),
+    ("PS", re.compile(r"\b(ps|polystyrene|thermocol|styrofoam|eps foam)\b", re.I), ["Keyword cue matching polystyrene foam"]),
+]
+
+
+def get_active_model_key() -> str:
+    if GEMINI_API_KEY:
+        return f"gemini:{GEMINI_MODEL}:v2"
+    return "local-pillow-demo:deterministic-v2"
+
+
 async def _analyze_with_gemini(image_bytes: bytes, content_type: str, hint: str = "") -> Optional[Dict[str, Any]]:
     if not GEMINI_API_KEY:
         return None
@@ -206,11 +226,13 @@ async def _analyze_with_gemini(image_bytes: bytes, content_type: str, hint: str 
     encoded = base64.b64encode(image_bytes).decode("ascii")
     mime = content_type if content_type.startswith("image/") else "image/jpeg"
     prompt = (
-        "You are RETHINKR's plastic waste classifier. Inspect the image carefully and reply ONLY with a valid JSON object "
-        "containing these keys: plastic_type (one of PET, HDPE, PP, LDPE, PVC, PS, OTHER), "
+        "You are RETHINKR's plastic waste classifier. Inspect the image conservatively and reply ONLY with a valid JSON object "
+        "containing these keys: plastic_type (one of PET, HDPE, PP, LDPE, PVC, PS, OTHER, UNCERTAIN), "
         "quality_grade (one of Clean, Slightly Soiled, Crushed / Mixed, Heavily Contaminated), "
-        "confidence (number 0-100), summary (short plain-English explanation of what you see and sorting tip), "
-        "detected_items (array of 2-4 short strings)."
+        "confidence (number 0-100), summary (short plain-English explanation of what you see and why it is certain or uncertain), "
+        "detected_items (array of 2-4 short strings). "
+        "If the item lacks a visible resin code (#1-#7) or unmistakable packaging form (for example: an unmarked pen cap, smooth fragment, blurry/dark photo, or non-plastic object), "
+        "return plastic_type as UNCERTAIN and confidence below 60 instead of guessing."
     )
     if hint:
         prompt += f" User note: {hint}"
@@ -225,7 +247,7 @@ async def _analyze_with_gemini(image_bytes: bytes, content_type: str, hint: str 
                 ]
             }
         ],
-        "generationConfig": {"temperature": 0.2},
+        "generationConfig": {"temperature": 0.0, "topK": 1},
     }
 
     try:
@@ -243,23 +265,31 @@ async def _analyze_with_gemini(image_bytes: bytes, content_type: str, hint: str 
             if not parsed:
                 return None
 
-            p_type = str(parsed.get("plastic_type", "OTHER")).upper()
-            if p_type not in PLASTIC_MARKET_RATES:
-                p_type = "OTHER"
+            raw_type = str(parsed.get("plastic_type", UNCERTAIN_TYPE)).upper().strip()
+            confidence = max(0.0, min(100.0, float(parsed.get("confidence", 0))))
+            is_uncertain = raw_type not in PLASTIC_MARKET_RATES or raw_type == UNCERTAIN_TYPE or confidence < UNCERTAIN_CONFIDENCE_THRESHOLD
+            p_type = UNCERTAIN_TYPE if is_uncertain else raw_type
+
             q_grade = str(parsed.get("quality_grade", "Slightly Soiled"))
             if q_grade not in QUALITY_MULTIPLIERS:
                 q_grade = "Slightly Soiled"
 
-            confidence = max(0.0, min(100.0, float(parsed.get("confidence", 80))))
+            summary = str(parsed.get("summary", "Identified using Google Gemini Vision."))
+            if is_uncertain and "uncertain" not in summary.lower():
+                summary = f"Plastic type uncertain. {summary} Please verify the resin code (#1–#7) manually."
+
             return {
                 "plastic_type": p_type,
+                "is_uncertain": is_uncertain,
                 "quality_grade": q_grade,
                 "confidence": round(confidence, 1),
-                "summary": str(parsed.get("summary", "Identified using Google Gemini Vision.")),
+                "summary": summary,
                 "detected_items": list(parsed.get("detected_items", []))[:4],
                 "ai_source": "gemini-api",
-                "ai_source_label": f"Google Gemini API ({GEMINI_MODEL})",
+                "ai_source_label": f"Google Gemini API ({GEMINI_MODEL}, temp=0)",
+                "model_key": f"gemini:{GEMINI_MODEL}:v2",
                 "is_demo_fallback": False,
+                "is_simulated": False,
             }
     except Exception:
         return None
@@ -271,12 +301,12 @@ def _analyze_locally_with_pillow(
     hint: str = "",
 ) -> Dict[str, Any]:
     """
-    Honest local fallback using Python Pillow image statistics + optional filename/user hint.
-    Used when GEMINI_API_KEY is not configured so the full app workflow stays interactive offline.
+    Deterministic local demo fallback using Python Pillow image properties + explicit text hints.
+    Does NOT guess plastic polymers from brightness, saturation, or color variance because
+    those metrics cannot reliably distinguish polymer resins (PET, HDPE, PP, LDPE, PVC, PS).
     """
-    combined_text = f"{filename} {hint}".lower()
+    combined_text = f"{filename} {hint}".replace("_", " ").replace("-", " ").strip()
 
-    # Check visual statistics with Pillow
     img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
     width, height = img.size
     thumb = img.resize((128, 128))
@@ -286,75 +316,75 @@ def _analyze_locally_with_pillow(
     r_std, g_std, b_std = stat.stddev
     color_variance = (r_std + g_std + b_std) / 3.0
 
-    # Keyword cues from filename or user note
-    if any(k in combined_text for k in ["bottle", "pet", "water", "soda", "drink", "clear"]):
-        p_type = "PET"
-        items = ["Clear beverage bottle", "Plastic cap/neck ring"]
-        confidence = 82.0
-    elif any(k in combined_text for k in ["jug", "detergent", "hdpe", "milk", "can", "jerry", "cap", "drum"]):
-        p_type = "HDPE"
-        items = ["Rigid opaque container", "Thick HDPE wall"]
-        confidence = 80.0
-    elif any(k in combined_text for k in ["tub", "chair", "bucket", "pp", "container", "wrapper", "cup", "crate"]):
-        p_type = "PP"
-        items = ["Molded PP container", "Rigid lid / body"]
-        confidence = 76.0
-    elif any(k in combined_text for k in ["bag", "film", "ldpe", "pouch", "sheet", "carry", "wrap"]):
-        p_type = "LDPE"
-        items = ["Flexible plastic film", "Low-density bag material"]
-        confidence = 75.0
-    elif any(k in combined_text for k in ["pipe", "pvc", "conduit", "tube"]):
-        p_type = "PVC"
-        items = ["Rigid piping section", "PVC extrusion"]
-        confidence = 79.0
-    elif any(k in combined_text for k in ["foam", "thermocol", "ps", "styro"]):
-        p_type = "PS"
-        items = ["Expanded foam sheet", "Polystyrene packaging"]
-        confidence = 74.0
-    else:
-        # Image-statistic heuristic classification (lightweight preview mode)
-        hsv = thumb.convert("HSV")
-        s_mean = ImageStat.Stat(hsv).mean[1]
-        if brightness > 165 and s_mean < 48:
-            p_type = "PET"
-            items = ["Translucent/bright plastic form", "Possible bottle or clear pack"]
-            confidence = 68.5
-        elif s_mean >= 70 and color_variance > 42:
-            p_type = "HDPE"
-            items = ["Opaque colored rigid plastic", "Possible jug, crate, or cap batch"]
-            confidence = 66.0
-        elif color_variance > 55:
-            p_type = "PP"
-            items = ["Mixed-tone molded plastic", "Possible household container batch"]
-            confidence = 64.0
-        else:
-            p_type = "LDPE"
-            items = ["Soft/low-contrast plastic surface", "Possible packaging film or bag"]
-            confidence = 61.5
-
-    # Preliminary visible quality estimation from brightness & variance
+    # Preliminary visible condition estimation (purely deterministic image brightness/variance)
     if brightness > 145 and color_variance < 58:
         q_grade = "Clean"
-        quality_note = "Surface appears fairly bright and uniform with low visible residue."
+        quality_note = "Surface appears bright and uniform with low visible residue."
     elif brightness > 105:
         q_grade = "Slightly Soiled"
-        quality_note = "Minor shadows/surface variation detected; quick rinsing can improve offer value."
+        quality_note = "Minor surface/lighting variation detected."
     elif color_variance > 72:
         q_grade = "Crushed / Mixed"
-        quality_note = "High color/texture variation suggests mixed or crushed plastic pieces."
+        quality_note = "High color/texture variation detected."
     else:
         q_grade = "Heavily Contaminated"
-        quality_note = "Dark or heavily textured image detected; please verify cleanliness manually before listing."
+        quality_note = "Dark or heavily textured image detected."
+
+    # Check unambiguous explicit keyword cues only (no random or brightness-based polymer guessing)
+    matched_type: Optional[str] = None
+    matched_items: List[str] = []
+    if combined_text:
+        for p_code, pattern, items in KEYWORD_RULES:
+            if pattern.search(combined_text):
+                matched_type = p_code
+                matched_items = items
+                break
+
+    if matched_type is not None:
+        return {
+            "plastic_type": matched_type,
+            "is_uncertain": False,
+            "quality_grade": q_grade,
+            "confidence": None,
+            "summary": (
+                f"Simulated Demo Mode match: explicit text cue suggests {matched_type}. "
+                f"{quality_note} Image pixels alone were not used to verify the polymer — "
+                f"please confirm the resin code (#1–#7) manually, or add GEMINI_API_KEY for vision analysis."
+            ),
+            "detected_items": [
+                *matched_items,
+                f"Image dimensions: {width}×{height} px",
+                "Simulated keyword match (not verified)",
+            ],
+            "image_metrics": {
+                "width": width,
+                "height": height,
+                "brightness": round(brightness, 1),
+                "color_variance": round(color_variance, 1),
+            },
+            "ai_source": "local-pillow-demo",
+            "ai_source_label": "Demo Mode — Simulated Keyword Match (Not Verified)",
+            "model_key": "local-pillow-demo:deterministic-v2",
+            "is_demo_fallback": True,
+            "is_simulated": True,
+        }
 
     return {
-        "plastic_type": p_type,
+        "plastic_type": UNCERTAIN_TYPE,
+        "is_uncertain": True,
         "quality_grade": q_grade,
-        "confidence": round(confidence, 1),
+        "confidence": None,
         "summary": (
-            f"Local Pillow analysis ({width}×{height}px, brightness {brightness:.0f}/255) suggests {p_type}. "
-            f"{quality_note} Confirm or adjust the resin type manually, or add GEMINI_API_KEY for live AI vision."
+            f"Plastic type uncertain. This image ({width}×{height} px) does not provide enough reliable evidence "
+            f"to identify the polymer in Demo Mode — basic color/brightness statistics cannot distinguish resins "
+            f"such as PET, HDPE, PP, LDPE, PVC, or PS. Please select the plastic type manually using its resin code (#1–#7), "
+            f"or configure a live vision model (GEMINI_API_KEY)."
         ),
-        "detected_items": items,
+        "detected_items": [
+            f"Image dimensions: {width}×{height} px",
+            "No visible resin code or unambiguous text cue",
+            "Manual plastic type selection required",
+        ],
         "image_metrics": {
             "width": width,
             "height": height,
@@ -362,8 +392,10 @@ def _analyze_locally_with_pillow(
             "color_variance": round(color_variance, 1),
         },
         "ai_source": "local-pillow-demo",
-        "ai_source_label": "Local Python Pillow Analysis (Demo Mode — add GEMINI_API_KEY for live AI)",
+        "ai_source_label": "Demo Mode — Simulated Local Analysis (Not Verified)",
+        "model_key": "local-pillow-demo:deterministic-v2",
         "is_demo_fallback": True,
+        "is_simulated": True,
     }
 
 
@@ -377,6 +409,15 @@ async def analyze_plastic_image(
     result = await _analyze_with_gemini(image_bytes, content_type, hint)
     if result is None:
         result = _analyze_locally_with_pillow(image_bytes, filename, hint)
+
+    if result.get("is_uncertain") or result.get("plastic_type") == UNCERTAIN_TYPE:
+        return {
+            **result,
+            "plastic_type": UNCERTAIN_TYPE,
+            "is_uncertain": True,
+            "value_estimate": None,
+            "circular_recommendations": None,
+        }
 
     estimate = calculate_value_estimate(
         plastic_type=result["plastic_type"],

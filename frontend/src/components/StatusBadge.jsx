@@ -9,6 +9,7 @@ const PLASTIC_CLASS = {
   PVC: 'badge-pvc',
   PS: 'badge-ps',
   OTHER: 'badge-other',
+  UNCERTAIN: 'badge-status-listed',
 };
 
 const STATUS_CLASS = {
@@ -22,7 +23,8 @@ const STATUS_CLASS = {
 
 export function PlasticBadge({ type }) {
   const key = (type || 'OTHER').toUpperCase();
-  return <span className={`badge ${PLASTIC_CLASS[key] || 'badge-other'}`}>{key}</span>;
+  const label = key === 'UNCERTAIN' ? 'Plastic type uncertain' : key;
+  return <span className={`badge ${PLASTIC_CLASS[key] || 'badge-other'}`}>{label}</span>;
 }
 
 export function StatusBadge({ status }) {
