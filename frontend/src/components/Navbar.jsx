@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom';
 import {
   Camera,
   Eye,
+  Globe2,
   Home,
   BarChart3,
   LogOut,
@@ -12,15 +13,15 @@ import {
   WifiOff,
   QrCode,
 } from 'lucide-react';
-import { ROLE_LABELS } from '../api.js';
+import { useLanguage } from '../i18n/LanguageContext.jsx';
 
 const NAV_ITEMS = [
-  { to: '/', label: 'Home', icon: Home },
-  { to: '/scan', label: 'AI Scanner', icon: Camera },
-  { to: '/marketplace', label: 'Marketplace', icon: Store },
-  { to: '/logistics', label: 'Logistics', icon: Truck },
-  { to: '/dashboard', label: 'Impact', icon: BarChart3 },
-  { to: '/profile', label: 'Profile', icon: UserCircle },
+  { to: '/', labelKey: 'nav.home', shortKey: 'nav.home', icon: Home },
+  { to: '/scan', labelKey: 'nav.scan', shortKey: 'nav.scanShort', icon: Camera },
+  { to: '/marketplace', labelKey: 'nav.marketplace', shortKey: 'nav.marketShort', icon: Store },
+  { to: '/logistics', labelKey: 'nav.logistics', shortKey: 'nav.logistics', icon: Truck },
+  { to: '/dashboard', labelKey: 'nav.impact', shortKey: 'nav.impact', icon: BarChart3 },
+  { to: '/profile', labelKey: 'nav.profile', shortKey: 'nav.profile', icon: UserCircle },
 ];
 
 export default function Navbar({
@@ -33,6 +34,7 @@ export default function Navbar({
   onSignOut,
   draftCount,
 }) {
+  const { activeLanguage, setLanguage, options, t, roleLabel } = useLanguage();
   const safeUsers = Array.isArray(users) ? users : [];
 
   return (
@@ -43,7 +45,7 @@ export default function Navbar({
             <img src="/icon.svg" alt="RETHINKR logo" className="brand-mark" />
             <span>
               RETHINKR
-              <span className="brand-sub">Team TechZy • Innovision AP</span>
+              <span className="brand-sub">{t('common.brandSub')}</span>
             </span>
           </NavLink>
 
@@ -58,7 +60,7 @@ export default function Navbar({
                   className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
                 >
                   <Icon size={16} />
-                  <span>{item.label}</span>
+                  <span>{t(item.labelKey)}</span>
                   {item.to === '/dashboard' && draftCount > 0 && (
                     <span className="badge badge-status-assigned">{draftCount}</span>
                   )}
@@ -69,12 +71,12 @@ export default function Navbar({
 
           <div className="nav-actions">
             {!isOnline ? (
-              <span className="offline-pill" title="Working offline — drafts saved locally">
-                <WifiOff size={13} /> Offline
+              <span className="offline-pill" title={t('common.offline')}>
+                <WifiOff size={13} /> {t('common.offline')}
               </span>
             ) : apiMode === 'demo' ? (
               <span
-                className="text-xs fw-700"
+                className="text-xs fw-700 hide-mobile"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -84,19 +86,33 @@ export default function Navbar({
                   padding: '0.24rem 0.6rem',
                   borderRadius: 999,
                 }}
-                title="Running standalone in your browser with full interactive AI scan, marketplace, logistics, and QR passports"
               >
-                <span className="online-dot" style={{ background: '#7c3aed' }} /> Demo Mode
+                <span className="online-dot" style={{ background: '#7c3aed' }} /> {t('common.demoMode')}
               </span>
             ) : (
               <span
-                className="text-xs text-muted"
+                className="text-xs text-muted hide-mobile"
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                title="Connected to RETHINKR backend"
               >
-                <span className="online-dot" /> Live
+                <span className="online-dot" /> {t('common.live')}
               </span>
             )}
+
+            {/* Quick Language Switcher (English / Telugu / Hindi only) */}
+            <div className="lang-switcher-pill" title={t('common.changeLanguage')}>
+              <Globe2 size={13} color="#5b21b6" />
+              <select
+                aria-label={t('common.changeLanguage')}
+                value={activeLanguage}
+                onChange={(e) => setLanguage(e.target.value)}
+              >
+                {options.map((opt) => (
+                  <option key={opt.code} value={opt.code}>
+                    {opt.shortLabel}
+                  </option>
+                ))}
+              </select>
+            </div>
 
             {entryMode === 'viewer' && (
               <span
@@ -111,15 +127,15 @@ export default function Navbar({
                   borderRadius: 999,
                 }}
               >
-                <Eye size={12} /> Viewer
+                <Eye size={12} /> {t('common.viewer')}
               </span>
             )}
 
             {safeUsers.length > 0 && (
-              <div className="role-switcher" title="Switch active demo role to test every user journey">
+              <div className="role-switcher hide-mobile" title={t('common.activeDemoUser')}>
                 <UserCircle size={15} color="#5b21b6" />
                 <select
-                  aria-label="Active demo user"
+                  aria-label={t('common.activeDemoUser')}
                   value={activeUser?.id || ''}
                   onChange={(e) => {
                     const selected = safeUsers.find((u) => String(u.id) === e.target.value);
@@ -128,7 +144,7 @@ export default function Navbar({
                 >
                   {safeUsers.map((u) => (
                     <option key={u.id} value={u.id}>
-                      {u.name} ({ROLE_LABELS[u.role] || u.role})
+                      {u.name} ({roleLabel(u.role)})
                     </option>
                   ))}
                 </select>
@@ -140,8 +156,8 @@ export default function Navbar({
                 type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={onSignOut}
-                title={entryMode === 'viewer' ? 'Back to Login / Sign Up' : 'Sign Out'}
-                aria-label={entryMode === 'viewer' ? 'Back to Login / Sign Up' : 'Sign Out'}
+                title={entryMode === 'viewer' ? t('common.backToLogin') : t('common.signOut')}
+                aria-label={entryMode === 'viewer' ? t('common.backToLogin') : t('common.signOut')}
                 style={{ padding: '0.36rem 0.55rem' }}
               >
                 <LogOut size={15} />
@@ -162,7 +178,7 @@ export default function Navbar({
               className={({ isActive }) => `mobile-nav-item ${isActive ? 'active' : ''}`}
             >
               <Icon size={18} />
-              <span>{item.label === 'AI Scanner' ? 'Scan' : item.label === 'Marketplace' ? 'Market' : item.label}</span>
+              <span>{t(item.shortKey)}</span>
             </NavLink>
           );
         })}
@@ -171,7 +187,7 @@ export default function Navbar({
           className={({ isActive }) => `mobile-nav-item ${isActive ? 'active' : ''}`}
         >
           <QrCode size={18} />
-          <span>QR</span>
+          <span>{t('nav.qrShort')}</span>
         </NavLink>
       </nav>
     </>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useLanguage } from '../i18n/LanguageContext.jsx';
 
 const PLASTIC_CLASS = {
   PET: 'badge-pet',
@@ -25,5 +26,6 @@ export function PlasticBadge({ type }) {
 }
 
 export function StatusBadge({ status }) {
-  return <span className={`badge ${STATUS_CLASS[status] || 'badge-status-listed'}`}>{status}</span>;
+  const { statusLabel } = useLanguage();
+  return <span className={`badge ${STATUS_CLASS[status] || 'badge-status-listed'}`}>{statusLabel(status)}</span>;
 }

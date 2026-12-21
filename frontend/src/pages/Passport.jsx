@@ -13,8 +13,10 @@ import {
 } from 'lucide-react';
 import { api, assetUrl, formatDate, formatINR } from '../api.js';
 import { PlasticBadge, StatusBadge } from '../components/StatusBadge.jsx';
+import { useLanguage } from '../i18n/LanguageContext.jsx';
 
 export default function Passport({ showToast }) {
+  const { t, statusLabel, qualityLabel, pickupLabel, roleLabel } = useLanguage();
   const { batchCode } = useParams();
   const navigate = useNavigate();
   const [passport, setPassport] = useState(null);
@@ -51,12 +53,10 @@ export default function Passport({ showToast }) {
       <div className="page-header no-print">
         <div>
           <Link to="/marketplace" className="btn btn-ghost btn-sm mb-1">
-            <ArrowLeft size={15} /> Back to Marketplace
+            <ArrowLeft size={15} /> {t('passport.backToMarket')}
           </Link>
-          <h1>QR-Based Plastic Impact Passport</h1>
-          <p className="page-subtitle">
-            Digital identity and full traceability record for every plastic waste batch — from seller scan to recycler verification.
-          </p>
+          <h1>{t('passport.title')}</h1>
+          <p className="page-subtitle">{t('passport.subtitle')}</p>
         </div>
 
         <form className="row-wrap" onSubmit={handleLookup}>
@@ -64,7 +64,7 @@ export default function Passport({ showToast }) {
             type="text"
             value={lookupCode}
             onChange={(e) => setLookupCode(e.target.value)}
-            placeholder="e.g. RTK-2026-1001"
+            placeholder={t('passport.lookupPlaceholder')}
             style={{
               padding: '0.52rem 0.8rem',
               borderRadius: 10,
@@ -74,42 +74,41 @@ export default function Passport({ showToast }) {
             }}
           />
           <button type="submit" className="btn btn-dark btn-sm">
-            <Search size={15} /> Look Up
+            <Search size={15} /> {t('passport.lookUpBtn')}
           </button>
           {passport && (
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => window.print()}>
-              <Printer size={15} /> Print Passport
+              <Printer size={15} /> {t('passport.printBtn')}
             </button>
           )}
         </form>
       </div>
 
       {loading ? (
-        <div className="card text-muted">Loading Plastic Impact Passport...</div>
+        <div className="card text-muted">{t('passport.loading')}</div>
       ) : !passport ? (
         <div className="card" style={{ textAlign: 'center', padding: '2.5rem' }}>
-          <h3>Passport Not Found</h3>
-          <p className="text-sm text-muted">Try sample batch codes like <strong>RTK-2026-1001</strong>, <strong>RTK-2026-1002</strong>, or <strong>RTK-2026-1003</strong>.</p>
+          <h3>{t('passport.notFoundTitle')}</h3>
+          <p className="text-sm text-muted">{t('passport.notFoundSub')}</p>
         </div>
       ) : (
         <div className="split-layout">
-          {/* Left: Batch Identity Card + QR */}
           <div className="stack-md">
             <div className="card card-dark" style={{ padding: '1.5rem' }}>
               <div className="row-between mb-2">
                 <div>
                   <span className="text-xs" style={{ color: '#c4b5fd', letterSpacing: '0.06em', fontWeight: 700 }}>
-                    PLASTIC IMPACT PASSPORT
+                    {t('passport.cardLabel')}
                   </span>
                   <h2 style={{ marginTop: 2 }}>{passport.batch_code}</h2>
                 </div>
                 {passport.is_verified_recycled ? (
                   <span className="badge" style={{ background: '#10b981', color: '#fff' }}>
-                    <ShieldCheck size={13} /> Verified Recycled
+                    <ShieldCheck size={13} /> {t('passport.verifiedRecycled')}
                   </span>
                 ) : (
                   <span className="badge" style={{ background: 'rgba(255,255,255,0.16)', color: '#fff' }}>
-                    <Clock size={13} /> In Progress
+                    <Clock size={13} /> {t('passport.inProgress')}
                   </span>
                 )}
               </div>
@@ -134,7 +133,7 @@ export default function Passport({ showToast }) {
                     <StatusBadge status={passport.status} />
                   </div>
                   <p className="text-sm" style={{ color: '#ddd6fe', margin: '0.35rem 0 0' }}>
-                    {passport.weight_kg} kg • {passport.quality_grade}
+                    {passport.weight_kg} {t('common.kg')} • {qualityLabel(passport.quality_grade)}
                   </p>
                   <p className="text-xs" style={{ color: '#c4b5fd', margin: '0.25rem 0 0', display: 'flex', alignItems: 'center', gap: 5 }}>
                     <MapPin size={12} /> {passport.location}
@@ -146,41 +145,44 @@ export default function Passport({ showToast }) {
             <div className="grid-2">
               <div className="card card-emerald">
                 <div className="text-xs fw-700" style={{ color: '#065f46' }}>
-                  {passport.is_verified_recycled ? 'Confirmed Payout' : 'Estimated Value'}
+                  {passport.is_verified_recycled ? t('passport.confirmedPayout') : t('passport.estimatedValue')}
                 </div>
                 <div className="value-highlight">
                   {passport.final_payout
                     ? formatINR(passport.final_payout)
-                    : `${formatINR(passport.estimated_min_value)}–${formatINR(passport.estimated_max_value)}`}
+                    : formatINR((Number(passport.estimated_rate_per_kg) || 0) * (Number(passport.weight_kg) || 0))}
+                </div>
+                <div className="text-xs text-muted">
+                  ₹{passport.estimated_rate_per_kg}/{t('common.kg')}
                 </div>
               </div>
               <div className="card card-lavender">
                 <div className="text-xs fw-700" style={{ color: '#5b21b6' }}>
-                  {passport.is_verified_recycled ? 'CO₂ Emissions Avoided' : 'CO₂ Savings Potential'}
+                  {passport.is_verified_recycled ? t('passport.co2Avoided') : t('passport.co2Potential')}
                 </div>
                 <div className="value-highlight" style={{ color: '#5b21b6' }}>
-                  ~{passport.co2_potential_kg} kg
+                  ~{passport.co2_potential_kg} {t('common.kg')}
                 </div>
               </div>
             </div>
 
             <div className="card">
-              <h3 className="mb-1">Batch Details &amp; AI Notes</h3>
+              <h3 className="mb-1">{t('passport.batchDetails')}</h3>
               <div className="stack-sm text-sm">
-                <div className="row-between"><span className="text-muted">Seller</span><strong>{passport.seller?.name}</strong></div>
-                <div className="row-between"><span className="text-muted">Pickup Mode</span><strong>{passport.pickup_mode}</strong></div>
-                <div className="row-between"><span className="text-muted">AI Confidence</span><strong>{passport.ai_confidence || 0}%</strong></div>
-                <div className="row-between"><span className="text-muted">Listed On</span><strong>{formatDate(passport.created_at)}</strong></div>
+                <div className="row-between"><span className="text-muted">{t('passport.seller')}</span><strong>{passport.seller?.name}</strong></div>
+                <div className="row-between"><span className="text-muted">{t('passport.pickupMode')}</span><strong>{pickupLabel(passport.pickup_mode)}</strong></div>
+                <div className="row-between"><span className="text-muted">{t('passport.aiConfidence')}</span><strong>{passport.ai_confidence || 0}%</strong></div>
+                <div className="row-between"><span className="text-muted">{t('passport.listedOn')}</span><strong>{formatDate(passport.created_at)}</strong></div>
                 {passport.recycler_confirmed_at && (
                   <div className="row-between">
-                    <span className="text-muted">Recycler Verified</span>
+                    <span className="text-muted">{t('passport.recyclerVerified')}</span>
                     <strong style={{ color: '#0f7a4a' }}>{formatDate(passport.recycler_confirmed_at)}</strong>
                   </div>
                 )}
               </div>
               {passport.ai_summary && (
                 <p className="text-xs text-muted mt-2" style={{ marginBottom: 0 }}>
-                  <strong>Scan summary:</strong> {passport.ai_summary}
+                  <strong>{t('passport.scanSummary')}</strong> {passport.ai_summary}
                 </p>
               )}
               {passport.image_path && (
@@ -193,12 +195,11 @@ export default function Passport({ showToast }) {
             </div>
           </div>
 
-          {/* Right: Journey Timeline + Circular Destinations */}
           <div className="stack-md">
             <div className="card">
               <div className="row-between mb-2">
-                <h3>Traceability Journey Timeline</h3>
-                <span className="text-xs text-muted">{passport.events?.length || 0} recorded events</span>
+                <h3>{t('passport.timelineTitle')}</h3>
+                <span className="text-xs text-muted">{passport.events?.length || 0} {t('passport.recordedEvents')}</span>
               </div>
 
               <div className="timeline">
@@ -210,13 +211,13 @@ export default function Passport({ showToast }) {
                       <div className="row-between">
                         <strong className="text-sm" style={{ color: isVerified ? '#065f46' : '#1a0540' }}>
                           {isVerified && <CheckCircle2 size={14} style={{ verticalAlign: -2, marginRight: 4 }} />}
-                          {ev.stage}
+                          {statusLabel(ev.stage)}
                         </strong>
                         <span className="text-xs text-muted">{formatDate(ev.created_at)}</span>
                       </div>
                       <p className="text-sm" style={{ margin: '0.25rem 0' }}>{ev.notes}</p>
                       <span className="text-xs text-muted">
-                        By <strong>{ev.actor_name}</strong> ({ev.actor_role}) • {ev.location}
+                        {t('passport.byLabel')} <strong>{ev.actor_name}</strong> ({roleLabel(ev.actor_role)}) • {ev.location}
                       </span>
                     </div>
                   );
@@ -228,7 +229,7 @@ export default function Passport({ showToast }) {
               <div className="card">
                 <div className="row-wrap mb-1">
                   <Recycle size={18} color="#0f7a4a" />
-                  <h3>Potential Circular Destinations</h3>
+                  <h3>{t('passport.circularDestTitle')}</h3>
                 </div>
                 <p className="text-xs text-muted" style={{ margin: '0 0 0.75rem' }}>
                   {passport.circular_recommendations.source_label}

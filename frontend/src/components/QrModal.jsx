@@ -3,8 +3,10 @@ import { Link } from 'react-router-dom';
 import { ExternalLink, Printer, X } from 'lucide-react';
 import { assetUrl, formatINR } from '../api.js';
 import { PlasticBadge, StatusBadge } from './StatusBadge.jsx';
+import { useLanguage } from '../i18n/LanguageContext.jsx';
 
 export default function QrModal({ listing, onClose }) {
+  const { t, qualityLabel } = useLanguage();
   if (!listing) return null;
 
   return (
@@ -12,9 +14,9 @@ export default function QrModal({ listing, onClose }) {
       <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div>
-            <h3>QR Plastic Impact Passport</h3>
+            <h3>{t('qrModal.title')}</h3>
             <p className="text-sm text-muted" style={{ margin: '2px 0 0' }}>
-              Batch ID: <strong>{listing.batch_code}</strong>
+              {t('qrModal.batchId')} <strong>{listing.batch_code}</strong>
             </p>
           </div>
           <button className="btn btn-secondary btn-sm no-print" onClick={onClose} aria-label="Close modal">
@@ -43,23 +45,23 @@ export default function QrModal({ listing, onClose }) {
           </div>
           <p className="fw-700" style={{ margin: '0.35rem 0 0.15rem' }}>{listing.title}</p>
           <p className="text-sm text-muted" style={{ margin: 0 }}>
-            {listing.weight_kg} kg • {listing.quality_grade} • Est. {formatINR(listing.estimated_min_value)}–{formatINR(listing.estimated_max_value)}
+            {listing.weight_kg} {t('common.kg')} • {qualityLabel(listing.quality_grade)} • {t('qrModal.est')} {formatINR((Number(listing.estimated_rate_per_kg) || 0) * (Number(listing.weight_kg) || 0))} (₹{listing.estimated_rate_per_kg}/{t('common.kg')})
           </p>
           <p className="text-xs text-muted" style={{ margin: '0.5rem 0 0' }}>
-            Attach this printed QR code to the plastic bag so collectors and recyclers can scan and verify every step.
+            {t('qrModal.helper')}
           </p>
         </div>
 
         <div className="row-wrap no-print" style={{ justifyContent: 'flex-end' }}>
           <button className="btn btn-secondary" onClick={() => window.print()}>
-            <Printer size={16} /> Print QR Label
+            <Printer size={16} /> {t('qrModal.printLabel')}
           </button>
           <Link
             to={`/passport/${listing.batch_code}`}
             className="btn btn-emerald"
             onClick={onClose}
           >
-            <ExternalLink size={16} /> Open Full Passport
+            <ExternalLink size={16} /> {t('qrModal.openPassport')}
           </Link>
         </div>
       </div>

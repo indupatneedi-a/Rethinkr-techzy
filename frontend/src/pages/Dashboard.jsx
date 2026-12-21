@@ -12,8 +12,10 @@ import {
 } from 'lucide-react';
 import { api, formatDate, formatINR } from '../api.js';
 import { getOfflineDrafts, removeOfflineDraft } from '../utils/offlineQueue.js';
+import { useLanguage } from '../i18n/LanguageContext.jsx';
 
 export default function Dashboard({ isOnline, showToast, onDraftsChanged }) {
+  const { t, qualityLabel, statusLabel } = useLanguage();
   const [impact, setImpact] = useState(null);
   const [drafts, setDrafts] = useState(getOfflineDrafts());
   const [syncing, setSyncing] = useState(false);
@@ -33,7 +35,7 @@ export default function Dashboard({ isOnline, showToast, onDraftsChanged }) {
 
   const syncSingleDraft = async (draft) => {
     if (!isOnline) {
-      showToast('Still offline — reconnect to sync drafts.', 'error');
+      showToast(t('common.offline'), 'error');
       return;
     }
     try {
@@ -54,7 +56,7 @@ export default function Dashboard({ isOnline, showToast, onDraftsChanged }) {
       removeOfflineDraft(draft.draft_id);
       onDraftsChanged?.();
       loadImpact();
-      showToast(`Synced "${draft.title}" to the live marketplace!`, 'success');
+      showToast(`${draft.title} ✓`, 'success');
     } catch (err) {
       showToast(err.message || 'Could not sync draft.', 'error');
     }
@@ -86,26 +88,20 @@ export default function Dashboard({ isOnline, showToast, onDraftsChanged }) {
     <div className="stack-lg">
       <div className="page-header">
         <div>
-          <h1>Impact Dashboard</h1>
-          <p className="page-subtitle">
-            Real-time verified environmental and economic outcomes across the RETHINKR network.
-            Processed kg and earnings update <strong>only after recycler confirmation</strong>.
-          </p>
+          <h1>{t('dashboard.title')}</h1>
+          <p className="page-subtitle">{t('dashboard.subtitle')}</p>
         </div>
         <button type="button" className="btn btn-secondary btn-sm" onClick={loadImpact}>
-          <RefreshCw size={15} /> Refresh Metrics
+          <RefreshCw size={15} /> {t('dashboard.refreshBtn')}
         </button>
       </div>
 
-      {/* Offline Draft Sync Queue */}
       {drafts.length > 0 && (
         <div className="card card-amber stack-sm">
           <div className="row-between">
             <div>
-              <h3>Offline Draft Queue ({drafts.length})</h3>
-              <p className="text-xs" style={{ margin: '2px 0 0' }}>
-                Saved locally for low-internet areas. Sync now to publish listings and generate QR Impact Passports.
-              </p>
+              <h3>{t('dashboard.offlineQueueTitle')} ({drafts.length})</h3>
+              <p className="text-xs" style={{ margin: '2px 0 0' }}>{t('dashboard.offlineQueueSub')}</p>
             </div>
             <button
               type="button"
@@ -113,7 +109,7 @@ export default function Dashboard({ isOnline, showToast, onDraftsChanged }) {
               onClick={syncAllDrafts}
               disabled={syncing || !isOnline}
             >
-              <CloudUpload size={15} /> {syncing ? 'Syncing...' : 'Sync All Now'}
+              <CloudUpload size={15} /> {syncing ? t('dashboard.syncing') : t('dashboard.syncAllBtn')}
             </button>
           </div>
           {drafts.map((d) => (
@@ -122,7 +118,7 @@ export default function Dashboard({ isOnline, showToast, onDraftsChanged }) {
                 <div>
                   <strong className="text-sm">{d.title}</strong>
                   <p className="text-xs text-muted" style={{ margin: '2px 0 0' }}>
-                    {d.plastic_type} • {d.quality_grade} • {d.weight_kg} kg • {d.location}
+                    {d.plastic_type} • {qualityLabel(d.quality_grade)} • {d.weight_kg} {t('common.kg')} • {d.location}
                   </p>
                 </div>
                 <div className="row-wrap">
@@ -132,7 +128,7 @@ export default function Dashboard({ isOnline, showToast, onDraftsChanged }) {
                     disabled={!isOnline}
                     onClick={() => syncSingleDraft(d)}
                   >
-                    <CloudUpload size={14} /> Sync
+                    <CloudUpload size={14} /> {t('dashboard.syncBtn')}
                   </button>
                   <button
                     type="button"
@@ -152,47 +148,45 @@ export default function Dashboard({ isOnline, showToast, onDraftsChanged }) {
         </div>
       )}
 
-      {/* KPI Cards */}
       <div className="grid-4">
         <div className="card kpi-card">
           <div className="kpi-icon green"><ShieldCheck size={20} /></div>
-          <div className="kpi-value">{s ? `${s.verified_recycled_kg} kg` : '—'}</div>
-          <div className="kpi-label">Verified Recycled Plastic</div>
-          <span className="text-xs text-muted">{s?.verified_batches || 0} confirmed batch(es)</span>
+          <div className="kpi-value">{s ? `${s.verified_recycled_kg} ${t('common.kg')}` : '—'}</div>
+          <div className="kpi-label">{t('dashboard.kpiRecycled')}</div>
+          <span className="text-xs text-muted">{s?.verified_batches || 0} {t('dashboard.confirmedBatches')}</span>
         </div>
 
         <div className="card kpi-card">
           <div className="kpi-icon green"><Coins size={20} /></div>
           <div className="kpi-value">{s ? formatINR(s.verified_earnings_inr) : '—'}</div>
-          <div className="kpi-label">Verified Earnings Paid Out</div>
-          <span className="text-xs text-muted">Confirmed recycler payouts</span>
+          <div className="kpi-label">{t('dashboard.kpiEarnings')}</div>
+          <span className="text-xs text-muted">{t('dashboard.confirmedPayouts')}</span>
         </div>
 
         <div className="card kpi-card">
           <div className="kpi-icon"><Leaf size={20} /></div>
-          <div className="kpi-value">{s ? `${s.verified_co2_saved_kg} kg` : '—'}</div>
-          <div className="kpi-label">Est. CO₂ Emissions Avoided</div>
-          <span className="text-xs text-muted">Based on resin factors</span>
+          <div className="kpi-value">{s ? `${s.verified_co2_saved_kg} ${t('common.kg')}` : '—'}</div>
+          <div className="kpi-label">{t('dashboard.kpiCo2')}</div>
+          <span className="text-xs text-muted">{t('dashboard.resinFactors')}</span>
         </div>
 
         <div className="card kpi-card">
           <div className="kpi-icon amber"><Scale size={20} /></div>
-          <div className="kpi-value">{s ? `${s.in_progress_kg} kg` : '—'}</div>
-          <div className="kpi-label">Active Pipeline (Unconfirmed)</div>
-          <span className="text-xs text-muted">{s?.pending_offers || 0} pending offer(s)</span>
+          <div className="kpi-value">{s ? `${s.in_progress_kg} ${t('common.kg')}` : '—'}</div>
+          <div className="kpi-label">{t('dashboard.kpiPipeline')}</div>
+          <span className="text-xs text-muted">{s?.pending_offers || 0} {t('dashboard.pendingOffers')}</span>
         </div>
       </div>
 
-      {/* Charts + Activity */}
       <div className="split-layout">
         <div className="card stack-md">
           <div className="row-between">
-            <h3>Plastic Volume Breakdown (kg)</h3>
-            <span className="text-xs text-muted">Verified vs. total listed</span>
+            <h3>{t('dashboard.breakdownTitle')}</h3>
+            <span className="text-xs text-muted">{t('dashboard.verifiedVsListed')}</span>
           </div>
 
           {pipelineEntries.length === 0 ? (
-            <p className="text-sm text-muted">No batches recorded yet.</p>
+            <p className="text-sm text-muted">{t('dashboard.noBatches')}</p>
           ) : (
             <div>
               {pipelineEntries.map(([resin, totalKg]) => {
@@ -204,7 +198,7 @@ export default function Dashboard({ isOnline, showToast, onDraftsChanged }) {
                     <div className="row-between text-xs mb-1" style={{ marginBottom: 4 }}>
                       <strong>{resin}</strong>
                       <span className="text-muted">
-                        <strong style={{ color: '#0f7a4a' }}>{verifiedKg} kg verified</strong> / {totalKg} kg listed
+                        <strong style={{ color: '#0f7a4a' }}>{verifiedKg} {t('common.kg')} {t('dashboard.verifiedLabel')}</strong> / {totalKg} {t('common.kg')} {t('dashboard.listedLabel')}
                       </span>
                     </div>
                     <div className="bar-track" style={{ position: 'relative' }}>
@@ -222,15 +216,15 @@ export default function Dashboard({ isOnline, showToast, onDraftsChanged }) {
           <div className="card card-lavender" style={{ padding: '0.75rem 0.9rem' }}>
             <p className="text-xs" style={{ margin: 0 }}>
               <PackageCheck size={14} style={{ verticalAlign: -2, marginRight: 5 }} />
-              {impact?.note || 'Only recycler-confirmed batches count toward final recycled metrics.'}
+              {t('dashboard.noteFallback')}
             </p>
           </div>
         </div>
 
         <div className="card stack-sm">
           <div className="row-between mb-1">
-            <h3>Recent QR Traceability Activity</h3>
-            <Link to="/logistics" className="btn btn-ghost btn-sm">Manage Logistics</Link>
+            <h3>{t('dashboard.recentTitle')}</h3>
+            <Link to="/logistics" className="btn btn-ghost btn-sm">{t('dashboard.manageLogistics')}</Link>
           </div>
           {recentEvents.map((ev) => (
             <Link
@@ -240,7 +234,7 @@ export default function Dashboard({ isOnline, showToast, onDraftsChanged }) {
               style={{ padding: '0.7rem 0.85rem', boxShadow: 'none' }}
             >
               <div className="row-between">
-                <strong className="text-sm">{ev.stage}</strong>
+                <strong className="text-sm">{statusLabel(ev.stage)}</strong>
                 <span className="text-xs" style={{ color: '#5b21b6', fontWeight: 700 }}>{ev.batch_code}</span>
               </div>
               <p className="text-xs text-muted" style={{ margin: '2px 0' }}>{ev.notes}</p>

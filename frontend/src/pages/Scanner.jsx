@@ -15,11 +15,14 @@ import { api, formatINR } from '../api.js';
 import { compressImage } from '../utils/imageCompress.js';
 import { saveOfflineDraft } from '../utils/offlineQueue.js';
 import { PlasticBadge } from '../components/StatusBadge.jsx';
+import { useLanguage } from '../i18n/LanguageContext.jsx';
 
 const PLASTIC_TYPES = ['PET', 'HDPE', 'PP', 'LDPE', 'PVC', 'PS', 'OTHER'];
 const QUALITY_GRADES = ['Clean', 'Slightly Soiled', 'Crushed / Mixed', 'Heavily Contaminated'];
+const PICKUP_MODES = ['Collector Pickup', 'Buyer Pickup', 'Seller Drop-off'];
 
 export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved }) {
+  const { t, qualityLabel, pickupLabel } = useLanguage();
   const navigate = useNavigate();
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState('');
@@ -29,7 +32,6 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
   const [scanning, setScanning] = useState(false);
   const [scanResult, setScanResult] = useState(null);
 
-  // Listing form (auto-filled after AI scan, editable manually)
   const [title, setTitle] = useState('');
   const [plasticType, setPlasticType] = useState('PET');
   const [qualityGrade, setQualityGrade] = useState('Clean');
@@ -47,7 +49,6 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
     }
   }, [activeUser?.id]);
 
-  // Live value & circular recommendation recalculation whenever type, grade, or weight changes
   useEffect(() => {
     const safeWeight = Number(weightKg);
     if (!Number.isFinite(safeWeight) || safeWeight <= 0 || !isOnline) return;
@@ -79,11 +80,11 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
 
   const handleRunScan = async () => {
     if (!selectedFile) {
-      showToast('Please select or capture a plastic photo first.', 'error');
+      showToast(t('scanner.selectPhotoErr'), 'error');
       return;
     }
     if (!isOnline) {
-      showToast('AI analysis needs internet. Save the draft offline and sync later!', 'error');
+      showToast(t('scanner.offlineScanErr'), 'error');
       return;
     }
     setScanning(true);
@@ -99,9 +100,7 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
         setTitle(`${res.quality_grade} ${res.plastic_type} Plastic Batch`);
       }
       showToast(
-        res.is_demo_fallback
-          ? `Local Pillow scan complete: ${res.plastic_type} (${res.confidence}% est.)`
-          : `Gemini AI detected ${res.plastic_type} (${res.confidence}% confidence)`,
+        `${res.plastic_type} (${res.confidence}% ${t('scanner.estConfidence')})`,
         'success'
       );
     } catch (err) {
@@ -123,17 +122,17 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
       notes: notes.trim(),
       ai_confidence: scanResult?.confidence || 0,
       ai_source: scanResult?.ai_source || 'offline-draft',
-      ai_summary: scanResult?.summary || 'Saved offline for low-connectivity sync.',
+      ai_summary: scanResult?.summary || '',
       image_path: scanResult?.image_path || '',
     });
     onDraftSaved?.();
-    showToast('Draft saved locally! Sync it from the Impact Dashboard when online.', 'success');
+    showToast(t('scanner.draftSavedMsg'), 'success');
   };
 
   const handleCreateListing = async (e) => {
     e.preventDefault();
     if (!activeUser) {
-      showToast('Please select a user account from the top bar.', 'error');
+      showToast(t('scanner.selectUser'), 'error');
       return;
     }
     if (!isOnline) {
@@ -156,7 +155,7 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
         ai_summary: scanResult?.summary || '',
         image_path: scanResult?.image_path || '',
       });
-      showToast(`Batch ${created.batch_code} listed with QR Plastic Impact Passport!`, 'success');
+      showToast(`${created.batch_code} ✓`, 'success');
       navigate(`/passport/${created.batch_code}`);
     } catch (err) {
       showToast(err.message || 'Could not create listing.', 'error');
@@ -169,21 +168,17 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
     <div className="stack-lg">
       <div className="page-header">
         <div>
-          <h1>AI Plastic Scanner &amp; Value Estimator</h1>
-          <p className="page-subtitle">
-            Upload or capture plastic waste, automatically compress for low bandwidth, estimate fair market value in ₹,
-            explore circular product ideas, and list with a unique QR Plastic Impact Passport.
-          </p>
+          <h1>{t('scanner.title')}</h1>
+          <p className="page-subtitle">{t('scanner.subtitle')}</p>
         </div>
       </div>
 
       <div className="split-layout">
-        {/* Left: Image Upload + Scan */}
         <div className="stack-md">
           <div className="card">
             <div className="row-between mb-1">
-              <h3>1. Upload or Capture Plastic Photo</h3>
-              <span className="badge badge-status-listed">Low-Bandwidth Ready</span>
+              <h3>{t('scanner.step1Title')}</h3>
+              <span className="badge badge-status-listed">{t('scanner.lowBandwidth')}</span>
             </div>
 
             <label className="dropzone" htmlFor="plastic-photo-input">
@@ -192,10 +187,8 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
               ) : (
                 <>
                   <Camera size={34} color="#7c3aed" />
-                  <strong>Tap to upload photo or open phone camera</strong>
-                  <span className="text-xs text-muted">
-                    Supports JPEG, PNG, WebP • Auto-compressed before upload
-                  </span>
+                  <strong>{t('scanner.dropzoneTitle')}</strong>
+                  <span className="text-xs text-muted">{t('scanner.dropzoneSub')}</span>
                 </>
               )}
               <input
@@ -211,18 +204,20 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
             {compressionInfo && (
               <div className="card card-emerald mt-1" style={{ padding: '0.6rem 0.85rem' }}>
                 <p className="text-xs fw-700" style={{ margin: 0, color: '#065f46' }}>
-                  Image prepared for mobile upload: {compressionInfo.originalKB} KB → {compressionInfo.compressedKB} KB
-                  {compressionInfo.savedPercent > 0 ? ` (${compressionInfo.savedPercent}% bandwidth saved)` : ' (already lightweight)'}
+                  {t('scanner.imgPrepared')} {compressionInfo.originalKB} KB → {compressionInfo.compressedKB} KB
+                  {compressionInfo.savedPercent > 0
+                    ? ` (${compressionInfo.savedPercent}% ${t('scanner.bwSaved')})`
+                    : ` (${t('scanner.alreadyLight')})`}
                 </p>
               </div>
             )}
 
             <div className="field mt-2">
-              <label htmlFor="scan-hint">Optional item hint (improves local fallback accuracy)</label>
+              <label htmlFor="scan-hint">{t('scanner.hintLabel')}</label>
               <input
                 id="scan-hint"
                 type="text"
-                placeholder="e.g., clear water bottles, detergent jugs, shrink wrap film..."
+                placeholder={t('scanner.hintPlaceholder')}
                 value={hint}
                 onChange={(e) => setHint(e.target.value)}
               />
@@ -237,10 +232,10 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
                 style={{ flex: 1 }}
               >
                 {scanning ? <Loader2 size={17} className="spin" /> : <Sparkles size={17} />}
-                {scanning ? 'Analyzing plastic...' : 'Analyze Plastic with AI'}
+                {scanning ? t('scanner.analyzing') : t('scanner.analyzeBtn')}
               </button>
               <label className="btn btn-secondary" htmlFor="plastic-photo-input">
-                <Upload size={16} /> Change Photo
+                <Upload size={16} /> {t('scanner.changePhoto')}
               </label>
             </div>
 
@@ -250,30 +245,29 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
                   <div className="row-wrap">
                     <PlasticBadge type={scanResult.plastic_type} />
                     <span className="badge badge-status-verified">
-                      {scanResult.confidence}% est. confidence
+                      {scanResult.confidence}% {t('scanner.estConfidence')}
                     </span>
                   </div>
-                  <span className="text-xs fw-700">{scanResult.quality_grade}</span>
+                  <span className="text-xs fw-700">{qualityLabel(scanResult.quality_grade)}</span>
                 </div>
                 <p className="text-sm" style={{ margin: '0.35rem 0' }}>{scanResult.summary}</p>
                 {Array.isArray(scanResult.detected_items) && scanResult.detected_items.length > 0 && (
                   <p className="text-xs text-muted" style={{ margin: '0.25rem 0 0' }}>
-                    <strong>Detected cues:</strong> {scanResult.detected_items.join(', ')}
+                    <strong>{t('scanner.detectedCues')}</strong> {scanResult.detected_items.join(', ')}
                   </p>
                 )}
                 <p className="text-xs" style={{ margin: '0.45rem 0 0', opacity: 0.85 }}>
-                  Engine: <strong>{scanResult.ai_source_label}</strong>
+                  {t('scanner.engine')} <strong>{scanResult.ai_source_label}</strong>
                 </p>
               </div>
             )}
           </div>
 
-          {/* Smart Buyer Matching preview */}
           {smartMatches.length > 0 && (
             <div className="card">
               <div className="row-between mb-1">
-                <h3>Smart Buyer Matching ({plasticType})</h3>
-                <span className="text-xs text-muted">Top verified buyers</span>
+                <h3>{t('scanner.smartMatching')} ({plasticType})</h3>
+                <span className="text-xs text-muted">{t('scanner.topBuyers')}</span>
               </div>
               <div className="stack-sm">
                 {smartMatches.slice(0, 3).map((b) => (
@@ -285,7 +279,7 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
                           {b.location} • {b.match_reason}
                         </p>
                       </div>
-                      <span className="badge badge-status-verified">{b.match_score}% match</span>
+                      <span className="badge badge-status-verified">{b.match_score}% {t('scanner.match')}</span>
                     </div>
                   </div>
                 ))}
@@ -294,17 +288,16 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
           )}
         </div>
 
-        {/* Right: Value Estimator + Listing Form + Circular Recommendations */}
         <div className="stack-md">
           <form className="card form-grid" onSubmit={handleCreateListing}>
-            <h3>2. Verify Details, Value &amp; List Batch</h3>
+            <h3>{t('scanner.step2Title')}</h3>
 
             <div className="field">
-              <label htmlFor="listing-title">Batch Title</label>
+              <label htmlFor="listing-title">{t('scanner.batchTitle')}</label>
               <input
                 id="listing-title"
                 type="text"
-                placeholder="e.g., Clean PET bottles from village shop"
+                placeholder={t('scanner.batchTitlePlaceholder')}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 required
@@ -313,7 +306,7 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
 
             <div className="field-row">
               <div className="field">
-                <label htmlFor="plastic-type">Plastic Category</label>
+                <label htmlFor="plastic-type">{t('scanner.plasticCategory')}</label>
                 <select id="plastic-type" value={plasticType} onChange={(e) => setPlasticType(e.target.value)}>
                   {PLASTIC_TYPES.map((p) => (
                     <option key={p} value={p}>{p}</option>
@@ -321,10 +314,10 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
                 </select>
               </div>
               <div className="field">
-                <label htmlFor="quality-grade">Visible Condition</label>
+                <label htmlFor="quality-grade">{t('scanner.visibleCondition')}</label>
                 <select id="quality-grade" value={qualityGrade} onChange={(e) => setQualityGrade(e.target.value)}>
                   {QUALITY_GRADES.map((g) => (
-                    <option key={g} value={g}>{g}</option>
+                    <option key={g} value={g}>{qualityLabel(g)}</option>
                   ))}
                 </select>
               </div>
@@ -332,30 +325,30 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
 
             <div className="field-row">
               <div className="field">
-                <label htmlFor="weight-kg">Manual Weight (kg)</label>
+                <label htmlFor="weight-kg">{t('scanner.manualWeight')}</label>
                 <input
                   id="weight-kg"
                   type="number"
-                  min="0.5"
+                  min="0.05"
                   max="50000"
-                  step="0.5"
+                  step="0.05"
                   value={weightKg}
                   onChange={(e) => setWeightKg(e.target.value)}
                   required
                 />
               </div>
               <div className="field">
-                <label htmlFor="pickup-mode">Preferred Handoff</label>
+                <label htmlFor="pickup-mode">{t('scanner.preferredHandoff')}</label>
                 <select id="pickup-mode" value={pickupMode} onChange={(e) => setPickupMode(e.target.value)}>
-                  <option value="Collector Pickup">Collector Pickup</option>
-                  <option value="Buyer Pickup">Buyer Pickup</option>
-                  <option value="Seller Drop-off">Seller Drop-off</option>
+                  {PICKUP_MODES.map((m) => (
+                    <option key={m} value={m}>{pickupLabel(m)}</option>
+                  ))}
                 </select>
               </div>
             </div>
 
             <div className="field">
-              <label htmlFor="listing-location">Village / Area / City</label>
+              <label htmlFor="listing-location">{t('scanner.locationLabel')}</label>
               <input
                 id="listing-location"
                 type="text"
@@ -366,59 +359,81 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
             </div>
 
             <div className="field">
-              <label htmlFor="listing-notes">Notes for Collectors &amp; Buyers</label>
+              <label htmlFor="listing-notes">{t('scanner.notesLabel')}</label>
               <textarea
                 id="listing-notes"
                 rows="2"
-                placeholder="Pickup timing, sacks packed, rinsed/dried status..."
+                placeholder={t('scanner.notesPlaceholder')}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
               />
             </div>
 
-            {estimate && (
-              <div className="card card-emerald" style={{ padding: '0.9rem 1rem' }}>
-                <div className="row-between">
-                  <div>
-                    <span className="text-xs fw-700" style={{ color: '#065f46' }}>
-                      Estimated Market Value ({estimate.plastic_type} • {estimate.quality_grade})
-                    </span>
-                    <div className="value-highlight">
-                      {formatINR(estimate.estimated_min_value)} – {formatINR(estimate.estimated_max_value)}
+            {estimate && (() => {
+              const weightNum = Math.max(0.01, Number(estimate.weight_kg) || 1);
+              const singleRate = Number(estimate.estimated_rate_per_kg) || 0;
+              const singleTotal = Math.round(singleRate * weightNum * 100) / 100;
+              const ratePer100g = Math.round(singleRate * 10) / 100;
+              const ratePerGram = Math.round((singleRate / 1000) * 10000) / 10000;
+              const isSmallWeight = weightNum < 1;
+
+              return (
+                <div className="card card-emerald" style={{ padding: '0.9rem 1rem' }}>
+                  <div className="row-between">
+                    <div>
+                      <span className="text-xs fw-700" style={{ color: '#065f46' }}>
+                        {t('scanner.estMarketValue')} ({estimate.plastic_type} • {qualityLabel(estimate.quality_grade)})
+                      </span>
+                      <div className="value-highlight">
+                        {formatINR(singleTotal)}
+                      </div>
+                      <span className="text-xs text-muted">
+                        {isSmallWeight
+                          ? `${Math.round(weightNum * 1000)} g × ₹${ratePerGram}/g`
+                          : `${weightNum} ${t('common.kg')} × ₹${singleRate}/${t('common.kg')}`}
+                      </span>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <span className="text-xs text-muted">{t('scanner.indicativeRate')}</span>
+                      <div className="fw-700 text-sm">
+                        {isSmallWeight
+                          ? `₹${ratePerGram}/g (₹${ratePer100g}/100g)`
+                          : `₹${singleRate}/${t('common.kg')}`}
+                      </div>
+                      <div className="text-xs text-muted">
+                        {isSmallWeight
+                          ? `₹${singleRate}/${t('common.kg')}`
+                          : `₹${ratePer100g}/100g • ₹${ratePerGram}/g`}
+                      </div>
+                      <span className="text-xs" style={{ color: '#0f7a4a' }}>
+                        ~{estimate.co2_potential_kg} {t('common.kg')} {t('scanner.co2Potential')}
+                      </span>
                     </div>
                   </div>
-                  <div style={{ textAlign: 'right' }}>
-                    <span className="text-xs text-muted">Indicative rate</span>
-                    <div className="fw-700 text-sm">₹{estimate.rate_min_per_kg}–₹{estimate.rate_max_per_kg}/kg</div>
-                    <span className="text-xs" style={{ color: '#0f7a4a' }}>
-                      ~{estimate.co2_potential_kg} kg CO₂ savings potential
-                    </span>
-                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             <div className="row-wrap">
               <button type="submit" className="btn btn-emerald" disabled={submitting} style={{ flex: 1 }}>
                 <CheckCircle2 size={17} />
-                {submitting ? 'Generating QR Passport...' : 'List on Marketplace & Generate QR'}
+                {submitting ? t('scanner.generatingQr') : t('scanner.listBtn')}
               </button>
               <button type="button" className="btn btn-secondary" onClick={handleSaveOffline}>
-                <CloudOff size={16} /> Save Draft Offline
+                <CloudOff size={16} /> {t('scanner.saveOfflineBtn')}
               </button>
             </div>
             <p className="helper-text" style={{ margin: 0 }}>
-              Listing as: <strong>{activeUser?.name || 'Select a user'}</strong>. Final payout is negotiated through buyer offers and confirmed only after recycling.
+              {t('scanner.listingAs')} <strong>{activeUser?.name || t('scanner.selectUser')}</strong>. {t('scanner.finalPayoutNote')}
             </p>
           </form>
 
-          {/* Circular Product Recommendations */}
           {recommendations && (
             <div className="card">
               <div className="row-between mb-1">
                 <div className="row-wrap">
                   <Wand2 size={18} color="#7c3aed" />
-                  <h3>Circular Product Recommendations</h3>
+                  <h3>{t('scanner.circularTitle')}</h3>
                 </div>
                 <span className="text-xs text-muted">{recommendations.source_label}</span>
               </div>
@@ -429,7 +444,7 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
               <div className="stack-sm">
                 <div>
                   <div className="text-xs fw-700 mb-1" style={{ color: '#0f7a4a', display: 'flex', alignItems: 'center', gap: 5 }}>
-                    <Recycle size={13} /> RECYCLING
+                    <Recycle size={13} /> {t('scanner.recycling')}
                   </div>
                   <div className="grid-2">
                     {Array.isArray(recommendations.recycling) && recommendations.recycling.map((item) => (
@@ -443,7 +458,7 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
 
                 <div>
                   <div className="text-xs fw-700 mb-1 mt-1" style={{ color: '#5b21b6', display: 'flex', alignItems: 'center', gap: 5 }}>
-                    <Leaf size={13} /> REUSE &amp; UPCYCLING
+                    <Leaf size={13} /> {t('scanner.reuseUpcycling')}
                   </div>
                   <div className="grid-2">
                     {[

@@ -12,6 +12,9 @@ import Passport from './pages/Passport.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Profile from './pages/Profile.jsx';
 import WelcomeAuth from './pages/WelcomeAuth.jsx';
+import LanguageSelect from './pages/LanguageSelect.jsx';
+import RethinkrChatbot from './components/RethinkrChatbot.jsx';
+import { useLanguage } from './i18n/LanguageContext.jsx';
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -60,6 +63,7 @@ class ErrorBoundary extends React.Component {
 const ENTRY_MODE_KEY = 'rethinkr_entry_mode_v1';
 
 export default function App() {
+  const { language, resetLanguage, t } = useLanguage();
   const [users, setUsers] = useState([]);
   const [activeUser, setActiveUser] = useState(null);
   const [entryMode, setEntryMode] = useState(() => {
@@ -162,6 +166,7 @@ export default function App() {
 
   const handleSignOut = () => {
     setEntryMode(null);
+    resetLanguage();
     try {
       localStorage.removeItem(ENTRY_MODE_KEY);
     } catch {
@@ -188,6 +193,17 @@ export default function App() {
     );
   }
 
+  // Step 2: Immediately after Sign In, Sign Up, or Open as Viewer -> ask preferred language
+  if (!language) {
+    return (
+      <ErrorBoundary>
+        <LanguageSelect
+          userLabel={entryMode === 'user' ? activeUser?.name : null}
+        />
+      </ErrorBoundary>
+    );
+  }
+
   return (
     <ErrorBoundary>
       <div className="app-shell">
@@ -205,7 +221,7 @@ export default function App() {
         {!isOnline && (
           <div className="banner-offline">
             <WifiOff size={15} />
-            <span>You are offline. You can still save plastic listing drafts locally and sync once internet returns.</span>
+            <span>{t('common.offlineBanner')}</span>
           </div>
         )}
 
@@ -268,13 +284,11 @@ export default function App() {
 
         <footer className="footer">
           <div className="footer-inner">
-            <span>
-              <strong>RETHINKR</strong> • Team TechZy (B.Tech CSE AI &amp; ML, Pydah College of Engineering) • Innovision AP 2026
-            </span>
+            <span>{t('common.footerText')}</span>
             <div className="row-wrap">
-              <Link to="/passport/RTK-2026-1001" className="text-muted">Sample Passport</Link>
-              <Link to="/dashboard" className="text-muted">Impact Dashboard</Link>
-              <Link to="/profile" className="text-muted">Roles</Link>
+              <Link to="/passport/RTK-2026-1001" className="text-muted">{t('common.samplePassport')}</Link>
+              <Link to="/dashboard" className="text-muted">{t('nav.impact')}</Link>
+              <Link to="/profile" className="text-muted">{t('common.rolesLink')}</Link>
             </div>
           </div>
         </footer>
@@ -285,6 +299,8 @@ export default function App() {
             <span>{toast.message}</span>
           </div>
         )}
+
+        <RethinkrChatbot />
       </div>
     </ErrorBoundary>
   );

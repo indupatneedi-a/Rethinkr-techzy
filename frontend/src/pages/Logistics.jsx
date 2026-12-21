@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { api, formatINR } from '../api.js';
 import { PlasticBadge, StatusBadge } from '../components/StatusBadge.jsx';
+import { useLanguage } from '../i18n/LanguageContext.jsx';
 
 const FLOW_ORDER = [
   'Offer Accepted',
@@ -20,6 +21,7 @@ const FLOW_ORDER = [
 ];
 
 export default function Logistics({ users, activeUser, showToast }) {
+  const { t, statusLabel, qualityLabel, pickupLabel } = useLanguage();
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [noteDrafts, setNoteDrafts] = useState({});
@@ -74,12 +76,7 @@ export default function Logistics({ users, activeUser, showToast }) {
         final_payout: nextStatus === 'Recycled & Verified' ? listing.final_payout || listing.estimated_rate_per_kg * listing.weight_kg : null,
       });
 
-      showToast(
-        nextStatus === 'Recycled & Verified'
-          ? `${listing.batch_code} confirmed recycled! Added to Impact Dashboard.`
-          : `${listing.batch_code} updated to "${nextStatus}".`,
-        'success'
-      );
+      showToast(`${listing.batch_code} → ${statusLabel(nextStatus)}`, 'success');
       setNoteDrafts((prev) => ({ ...prev, [listing.id]: '' }));
       await loadData();
     } catch (err) {
@@ -93,32 +90,26 @@ export default function Logistics({ users, activeUser, showToast }) {
     <div className="stack-lg">
       <div className="page-header">
         <div>
-          <h1>Smart Collection &amp; Logistics</h1>
-          <p className="page-subtitle">
-            Assign registered waste collectors, track pickup and delivery, and let verified recyclers confirm
-            final processing so the Impact Dashboard updates accurately.
-          </p>
+          <h1>{t('logistics.title')}</h1>
+          <p className="page-subtitle">{t('logistics.subtitle')}</p>
         </div>
         <Link to="/marketplace" className="btn btn-secondary">
-          View Open Listings
+          {t('logistics.viewOpenListings')}
         </Link>
       </div>
 
       <div className="card card-amber" style={{ padding: '0.8rem 1rem' }}>
         <p className="text-sm" style={{ margin: 0 }}>
-          <strong>Strict Impact Integrity:</strong> Only batches marked <strong>&ldquo;Recycled &amp; Verified&rdquo;</strong> by a Recycler or Municipal Body count toward recycled kg, earnings, and CO₂ saved.
-          {!['recycler', 'municipality'].includes(activeUser?.role) && (
-            <span> (Tip: switch to <em>Godavari Polymer Recyclers</em> in the top bar — or confirm using the demo recycler check.)</span>
-          )}
+          <strong>{t('logistics.integrityLabel')}</strong> {t('logistics.integrityBody')}
         </p>
       </div>
 
       {loading ? (
-        <div className="card text-muted">Loading active shipments...</div>
+        <div className="card text-muted">{t('logistics.loading')}</div>
       ) : listings.length === 0 ? (
         <div className="card" style={{ textAlign: 'center', padding: '2rem' }}>
-          <h3>No active deliveries yet</h3>
-          <p className="text-sm text-muted">Accept an offer in the Marketplace to coordinate pickup here.</p>
+          <h3>{t('logistics.emptyTitle')}</h3>
+          <p className="text-sm text-muted">{t('logistics.emptySub')}</p>
         </div>
       ) : (
         <div className="stack-md">
@@ -137,19 +128,18 @@ export default function Logistics({ users, activeUser, showToast }) {
                     <h3 style={{ fontSize: '1.12rem' }}>{item.title}</h3>
                     <div className="meta-row mt-1">
                       <span className="meta-item"><MapPin size={14} /> {item.location}</span>
-                      <span className="meta-item">{item.weight_kg} kg • {item.quality_grade}</span>
-                      <span className="meta-item">Mode: <strong>{item.pickup_mode}</strong></span>
+                      <span className="meta-item">{item.weight_kg} {t('common.kg')} • {qualityLabel(item.quality_grade)}</span>
+                      <span className="meta-item">{t('logistics.mode')} <strong>{pickupLabel(item.pickup_mode)}</strong></span>
                       <span className="meta-item">
-                        Payout: <strong style={{ color: '#0f7a4a' }}>{formatINR(item.final_payout || item.estimated_rate_per_kg * item.weight_kg)}</strong>
+                        {t('logistics.payout')} <strong style={{ color: '#0f7a4a' }}>{formatINR(item.final_payout || item.estimated_rate_per_kg * item.weight_kg)}</strong>
                       </span>
                     </div>
                   </div>
                   <Link to={`/passport/${item.batch_code}`} className="btn btn-secondary btn-sm">
-                    <QrCode size={15} /> Open QR Passport
+                    <QrCode size={15} /> {t('logistics.openPassport')}
                   </Link>
                 </div>
 
-                {/* Progress steps */}
                 <div className="row-wrap" style={{ gap: '0.45rem' }}>
                   {FLOW_ORDER.map((stage, idx) => {
                     const done = idx <= currentIdx;
@@ -164,7 +154,7 @@ export default function Logistics({ users, activeUser, showToast }) {
                         }}
                       >
                         {done ? <CheckCircle2 size={11} /> : null}
-                        {stage}
+                        {statusLabel(stage)}
                       </span>
                     );
                   })}
@@ -173,7 +163,7 @@ export default function Logistics({ users, activeUser, showToast }) {
                 {item.assigned_collector && (
                   <p className="text-sm text-muted" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
                     <UserCheck size={15} color="#7c3aed" />
-                    Assigned Collector: <strong>{item.assigned_collector.name}</strong> ({item.assigned_collector.phone || item.assigned_collector.location})
+                    {t('logistics.assignedCollector')} <strong>{item.assigned_collector.name}</strong> ({item.assigned_collector.phone || item.assigned_collector.location})
                   </p>
                 )}
 
@@ -182,7 +172,7 @@ export default function Logistics({ users, activeUser, showToast }) {
                     <div className="row-wrap" style={{ alignItems: 'flex-end' }}>
                       {nextStatus === 'Collector Assigned' && collectors.length > 0 && (
                         <div className="field" style={{ flex: '1 1 200px' }}>
-                          <label>Assign Collector</label>
+                          <label>{t('logistics.assignCollector')}</label>
                           <select
                             value={collectorChoice[item.id] || collectors[0]?.id}
                             onChange={(e) => setCollectorChoice((prev) => ({ ...prev, [item.id]: e.target.value }))}
@@ -194,13 +184,13 @@ export default function Logistics({ users, activeUser, showToast }) {
                         </div>
                       )}
                       <div className="field" style={{ flex: '2 1 240px' }}>
-                        <label>Update Note for QR Timeline</label>
+                        <label>{t('logistics.updateNote')}</label>
                         <input
                           type="text"
                           placeholder={
                             nextStatus === 'Recycled & Verified'
-                              ? 'Confirmed net weight processed into flakes/pellets...'
-                              : 'Pickup time, vehicle note, or gate handover...'
+                              ? t('logistics.notePlaceholderVerify')
+                              : t('logistics.notePlaceholderMove')
                           }
                           value={noteDrafts[item.id] || ''}
                           onChange={(e) => setNoteDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))}
@@ -214,10 +204,10 @@ export default function Logistics({ users, activeUser, showToast }) {
                       >
                         {nextStatus === 'Recycled & Verified' ? <ShieldCheck size={16} /> : <Truck size={16} />}
                         {updatingId === item.id
-                          ? 'Updating...'
+                          ? t('logistics.updating')
                           : nextStatus === 'Recycled & Verified'
-                          ? 'Confirm Recycled'
-                          : `Mark: ${nextStatus}`}
+                          ? t('logistics.confirmRecycled')
+                          : `${t('logistics.markPrefix')} ${statusLabel(nextStatus)}`}
                       </button>
                     </div>
                   </div>

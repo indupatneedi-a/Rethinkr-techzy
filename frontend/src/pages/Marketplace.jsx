@@ -11,13 +11,16 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { api, assetUrl, formatINR, ROLE_LABELS } from '../api.js';
+import { api, assetUrl, formatINR } from '../api.js';
 import { PlasticBadge, StatusBadge } from '../components/StatusBadge.jsx';
 import QrModal from '../components/QrModal.jsx';
+import { useLanguage } from '../i18n/LanguageContext.jsx';
 
 const PLASTIC_FILTERS = ['ALL', 'PET', 'HDPE', 'PP', 'LDPE', 'PVC', 'PS', 'OTHER'];
+const PICKUP_MODES = ['Collector Pickup', 'Buyer Pickup', 'Seller Drop-off'];
 
 export default function Marketplace({ activeUser, showToast }) {
+  const { t, roleLabel, statusLabel, qualityLabel, pickupLabel } = useLanguage();
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [plasticFilter, setPlasticFilter] = useState('ALL');
@@ -26,7 +29,6 @@ export default function Marketplace({ activeUser, showToast }) {
   const [offerModalListing, setOfferModalListing] = useState(null);
   const [qrListing, setQrListing] = useState(null);
 
-  // Offer form state
   const [offerRate, setOfferRate] = useState('');
   const [pickupPref, setPickupPref] = useState('Collector Pickup');
   const [offerMessage, setOfferMessage] = useState('');
@@ -53,8 +55,8 @@ export default function Marketplace({ activeUser, showToast }) {
   };
 
   useEffect(() => {
-    const t = setTimeout(loadListings, 150);
-    return () => clearTimeout(t);
+    const timer = setTimeout(loadListings, 150);
+    return () => clearTimeout(timer);
   }, [plasticFilter, statusFilter, search]);
 
   const openOfferModal = (listing) => {
@@ -75,7 +77,7 @@ export default function Marketplace({ activeUser, showToast }) {
         pickup_preference: pickupPref,
         message: offerMessage,
       });
-      showToast(`Offer of ₹${offerRate}/kg submitted for ${offerModalListing.batch_code}!`, 'success');
+      showToast(`₹${offerRate}/${t('common.kg')} ✓`, 'success');
       setOfferModalListing(null);
       await loadListings();
     } catch (err) {
@@ -88,7 +90,7 @@ export default function Marketplace({ activeUser, showToast }) {
   const handleAcceptOffer = async (listingId, offerId) => {
     try {
       await api.acceptOffer(listingId, offerId);
-      showToast('Offer accepted! Coordinate pickup in the Logistics tab.', 'success');
+      showToast(`${statusLabel('Offer Accepted')} ✓`, 'success');
       await loadListings();
     } catch (err) {
       showToast(err.message || 'Could not accept offer.', 'error');
@@ -99,18 +101,14 @@ export default function Marketplace({ activeUser, showToast }) {
     <div className="stack-lg">
       <div className="page-header">
         <div>
-          <h1>Smart Buyer Marketplace</h1>
-          <p className="page-subtitle">
-            Browse verified plastic listings, compare buyer offers, see smart buyer matches, and inspect
-            each batch&rsquo;s QR Plastic Impact Passport.
-          </p>
+          <h1>{t('marketplace.title')}</h1>
+          <p className="page-subtitle">{t('marketplace.subtitle')}</p>
         </div>
         <Link to="/scan" className="btn btn-primary">
-          + List Plastic Batch
+          {t('marketplace.listBatchBtn')}
         </Link>
       </div>
 
-      {/* Filters */}
       <div className="card" style={{ padding: '1rem' }}>
         <div className="filter-bar" style={{ marginBottom: '0.75rem' }}>
           <div style={{ position: 'relative', flex: '1 1 240px' }}>
@@ -121,7 +119,7 @@ export default function Marketplace({ activeUser, showToast }) {
             />
             <input
               type="text"
-              placeholder="Search by batch ID, village, or material..."
+              placeholder={t('marketplace.searchPlaceholder')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               style={{
@@ -143,13 +141,13 @@ export default function Marketplace({ activeUser, showToast }) {
               background: '#fff',
             }}
           >
-            <option value="ALL">All Statuses</option>
-            <option value="Listed">Open for Offers (Listed)</option>
-            <option value="Offer Accepted">Offer Accepted</option>
-            <option value="Collector Assigned">Collector Assigned</option>
-            <option value="Picked Up">Picked Up</option>
-            <option value="Delivered to Recycler">Delivered to Recycler</option>
-            <option value="Recycled & Verified">Recycled &amp; Verified</option>
+            <option value="ALL">{t('marketplace.allStatuses')}</option>
+            <option value="Listed">{t('marketplace.openForOffers')}</option>
+            <option value="Offer Accepted">{statusLabel('Offer Accepted')}</option>
+            <option value="Collector Assigned">{statusLabel('Collector Assigned')}</option>
+            <option value="Picked Up">{statusLabel('Picked Up')}</option>
+            <option value="Delivered to Recycler">{statusLabel('Delivered to Recycler')}</option>
+            <option value="Recycled & Verified">{statusLabel('Recycled & Verified')}</option>
           </select>
         </div>
         <div className="row-wrap">
@@ -160,18 +158,18 @@ export default function Marketplace({ activeUser, showToast }) {
               className={`chip ${plasticFilter === p ? 'active' : ''}`}
               onClick={() => setPlasticFilter(p)}
             >
-              {p === 'ALL' ? 'All Plastics' : p}
+              {p === 'ALL' ? t('marketplace.allPlastics') : p}
             </button>
           ))}
         </div>
       </div>
 
       {loading ? (
-        <div className="card text-muted">Loading marketplace listings...</div>
+        <div className="card text-muted">{t('marketplace.loading')}</div>
       ) : listings.length === 0 ? (
         <div className="card" style={{ textAlign: 'center', padding: '2.5rem 1rem' }}>
-          <h3>No matching batches found</h3>
-          <p className="text-sm text-muted">Try clearing filters or list a new batch from the AI Scanner.</p>
+          <h3>{t('marketplace.emptyTitle')}</h3>
+          <p className="text-sm text-muted">{t('marketplace.emptySub')}</p>
         </div>
       ) : (
         <div className="grid-3">
@@ -187,7 +185,7 @@ export default function Marketplace({ activeUser, showToast }) {
                 ) : (
                   <div className="listing-thumb-placeholder">
                     <PlasticBadge type={item.plastic_type} />
-                    <span>{item.quality_grade}</span>
+                    <span>{qualityLabel(item.quality_grade)}</span>
                     <span className="text-xs text-muted">{item.batch_code}</span>
                   </div>
                 )}
@@ -201,19 +199,18 @@ export default function Marketplace({ activeUser, showToast }) {
                     type="button"
                     className="btn btn-ghost btn-sm"
                     onClick={() => setQrListing(item)}
-                    title="Show QR Plastic Impact Passport"
                   >
-                    <QrCode size={15} /> QR
+                    <QrCode size={15} /> {t('marketplace.qrBtn')}
                   </button>
                 </div>
 
                 <div>
                   <h3 style={{ fontSize: '1.05rem', marginBottom: '0.3rem' }}>{item.title}</h3>
                   <div className="meta-row">
-                    <span className="meta-item"><Scale size={14} /> {item.weight_kg} kg</span>
+                    <span className="meta-item"><Scale size={14} /> {item.weight_kg} {t('common.kg')}</span>
                     <span className="meta-item"><MapPin size={14} /> {item.location}</span>
                     <span className="meta-item">
-                      <User size={14} /> {item.seller?.name || 'Seller'}
+                      <User size={14} /> {item.seller?.name || t('marketplace.sellerFallback')}
                     </span>
                   </div>
                 </div>
@@ -221,15 +218,18 @@ export default function Marketplace({ activeUser, showToast }) {
                 <div className="card card-lavender" style={{ padding: '0.65rem 0.8rem' }}>
                   <div className="row-between">
                     <div>
-                      <span className="text-xs text-muted">Est. Value Range</span>
+                      <span className="text-xs text-muted">{t('marketplace.estValueRange')}</span>
                       <div className="fw-700" style={{ color: '#0f7a4a', fontSize: '1.05rem' }}>
-                        {formatINR(item.estimated_min_value)} – {formatINR(item.estimated_max_value)}
+                        {formatINR((Number(item.estimated_rate_per_kg) || 0) * (Number(item.weight_kg) || 0))}
                       </div>
+                      <span className="text-xs text-muted">
+                        ₹{item.estimated_rate_per_kg}/{t('common.kg')} (₹{(Number(item.estimated_rate_per_kg) / 10).toFixed(2)}/100g)
+                      </span>
                     </div>
                     <div style={{ textAlign: 'right' }}>
-                      <span className="text-xs text-muted">Best Offer</span>
+                      <span className="text-xs text-muted">{t('marketplace.bestOffer')}</span>
                       <div className="fw-700 text-sm">
-                        {topOffer ? `₹${topOffer.rate_per_kg}/kg` : 'No offers yet'}
+                        {topOffer ? `₹${topOffer.rate_per_kg}/${t('common.kg')}` : t('marketplace.noOffers')}
                       </div>
                     </div>
                   </div>
@@ -238,15 +238,14 @@ export default function Marketplace({ activeUser, showToast }) {
                 {smartMatches.length > 0 && item.status === 'Listed' && (
                   <p className="text-xs text-muted" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 5 }}>
                     <Sparkles size={13} color="#7c3aed" />
-                    Top match: <strong>{smartMatches[0].name}</strong> ({smartMatches[0].match_score}%)
+                    {t('marketplace.topMatch')} <strong>{smartMatches[0].name}</strong> ({smartMatches[0].match_score}%)
                   </p>
                 )}
 
-                {/* Existing offers list */}
                 {offers.length > 0 && (
                   <div className="stack-sm">
                     <span className="text-xs fw-700 text-muted">
-                      Offers ({offers.length})
+                      {t('marketplace.offers')} ({offers.length})
                     </span>
                     {offers.slice(0, 3).map((offer) => (
                       <div
@@ -260,15 +259,15 @@ export default function Marketplace({ activeUser, showToast }) {
                       >
                         <div className="row-between">
                           <div>
-                            <strong className="text-sm">₹{offer.rate_per_kg}/kg</strong>{' '}
+                            <strong className="text-sm">₹{offer.rate_per_kg}/{t('common.kg')}</strong>{' '}
                             <span className="text-xs text-muted">({formatINR(offer.total_amount)})</span>
                             <div className="text-xs text-muted">
-                              {offer.buyer_name} • {offer.pickup_preference}
+                              {offer.buyer_name} • {pickupLabel(offer.pickup_preference)}
                             </div>
                           </div>
                           {offer.status === 'Accepted' ? (
                             <span className="badge badge-status-verified">
-                              <CheckCircle2 size={11} /> Accepted
+                              <CheckCircle2 size={11} /> {statusLabel('Accepted')}
                             </span>
                           ) : item.status === 'Listed' && offer.status === 'Pending' && (isSeller || activeUser?.role === 'municipality') ? (
                             <button
@@ -276,10 +275,10 @@ export default function Marketplace({ activeUser, showToast }) {
                               className="btn btn-emerald btn-sm"
                               onClick={() => handleAcceptOffer(item.id, offer.id)}
                             >
-                              Accept
+                              {t('marketplace.acceptBtn')}
                             </button>
                           ) : (
-                            <span className="badge badge-other">{offer.status}</span>
+                            <span className="badge badge-other">{statusLabel(offer.status)}</span>
                           )}
                         </div>
                       </div>
@@ -295,7 +294,7 @@ export default function Marketplace({ activeUser, showToast }) {
                       onClick={() => openOfferModal(item)}
                       style={{ flex: 1 }}
                     >
-                      <MessageSquarePlus size={15} /> Submit Offer
+                      <MessageSquarePlus size={15} /> {t('marketplace.submitOfferBtn')}
                     </button>
                   )}
                   <Link
@@ -303,7 +302,7 @@ export default function Marketplace({ activeUser, showToast }) {
                     className="btn btn-secondary btn-sm"
                     style={{ flex: item.status === 'Listed' ? undefined : 1 }}
                   >
-                    Track Passport
+                    {t('marketplace.trackPassportBtn')}
                   </Link>
                 </div>
               </article>
@@ -312,7 +311,6 @@ export default function Marketplace({ activeUser, showToast }) {
         </div>
       )}
 
-      {/* Submit Offer Modal */}
       {offerModalListing && (
         <div className="modal-backdrop" onClick={() => setOfferModalListing(null)} role="dialog" aria-modal="true">
           <form
@@ -322,9 +320,9 @@ export default function Marketplace({ activeUser, showToast }) {
           >
             <div className="modal-header" style={{ marginBottom: 0 }}>
               <div>
-                <h3>Submit Buyer Offer</h3>
+                <h3>{t('marketplace.modalTitle')}</h3>
                 <p className="text-sm text-muted" style={{ margin: '2px 0 0' }}>
-                  {offerModalListing.title} ({offerModalListing.weight_kg} kg {offerModalListing.plastic_type})
+                  {offerModalListing.title} ({offerModalListing.weight_kg} {t('common.kg')} {offerModalListing.plastic_type})
                 </p>
               </div>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOfferModalListing(null)}>
@@ -334,16 +332,16 @@ export default function Marketplace({ activeUser, showToast }) {
 
             <div className="card card-lavender" style={{ padding: '0.7rem 0.9rem' }}>
               <span className="text-xs text-muted">
-                Submitting as: <strong>{activeUser?.name}</strong> ({ROLE_LABELS[activeUser?.role] || activeUser?.role})
+                {t('marketplace.submittingAs')} <strong>{activeUser?.name}</strong> ({roleLabel(activeUser?.role)})
               </span>
               <div className="text-xs text-muted">
-                Estimated market range: {formatINR(offerModalListing.estimated_min_value)}–{formatINR(offerModalListing.estimated_max_value)}
+                {t('marketplace.estRangeLabel')} {formatINR((Number(offerModalListing.estimated_rate_per_kg) || 0) * (Number(offerModalListing.weight_kg) || 0))} (₹{offerModalListing.estimated_rate_per_kg}/{t('common.kg')})
               </div>
             </div>
 
             <div className="field-row">
               <div className="field">
-                <label htmlFor="offer-rate">Your Offer Rate (₹ / kg)</label>
+                <label htmlFor="offer-rate">{t('marketplace.offerRateLabel')}</label>
                 <input
                   id="offer-rate"
                   type="number"
@@ -354,25 +352,25 @@ export default function Marketplace({ activeUser, showToast }) {
                   required
                 />
                 <div className="helper-text">
-                  Total payout est.: <strong>{formatINR((Number(offerRate) || 0) * offerModalListing.weight_kg)}</strong>
+                  {t('marketplace.totalPayoutEst')} <strong>{formatINR((Number(offerRate) || 0) * offerModalListing.weight_kg)}</strong>
                 </div>
               </div>
               <div className="field">
-                <label htmlFor="offer-pickup">Pickup Preference</label>
+                <label htmlFor="offer-pickup">{t('marketplace.pickupPrefLabel')}</label>
                 <select id="offer-pickup" value={pickupPref} onChange={(e) => setPickupPref(e.target.value)}>
-                  <option value="Collector Pickup">Collector Pickup</option>
-                  <option value="Buyer Pickup">Buyer Pickup</option>
-                  <option value="Seller Drop-off">Seller Drop-off</option>
+                  {PICKUP_MODES.map((m) => (
+                    <option key={m} value={m}>{pickupLabel(m)}</option>
+                  ))}
                 </select>
               </div>
             </div>
 
             <div className="field">
-              <label htmlFor="offer-msg">Message / Pickup Window</label>
+              <label htmlFor="offer-msg">{t('marketplace.msgLabel')}</label>
               <textarea
                 id="offer-msg"
                 rows="2"
-                placeholder="e.g., Can collect tomorrow morning and pay via UPI on weighing."
+                placeholder={t('marketplace.msgPlaceholder')}
                 value={offerMessage}
                 onChange={(e) => setOfferMessage(e.target.value)}
               />
@@ -380,10 +378,10 @@ export default function Marketplace({ activeUser, showToast }) {
 
             <div className="row-wrap" style={{ justifyContent: 'flex-end' }}>
               <button type="button" className="btn btn-secondary" onClick={() => setOfferModalListing(null)}>
-                Cancel
+                {t('common.cancel')}
               </button>
               <button type="submit" className="btn btn-emerald" disabled={savingOffer}>
-                {savingOffer ? 'Submitting...' : 'Send Offer'}
+                {savingOffer ? t('marketplace.submitting') : t('marketplace.sendOffer')}
               </button>
             </div>
           </form>
