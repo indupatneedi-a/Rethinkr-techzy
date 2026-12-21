@@ -1,4 +1,5 @@
 import { localApi } from './utils/localFallbackApi.js';
+import { classifyPlasticOnDevice } from './utils/onDeviceClassifier.js';
 
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 
@@ -162,19 +163,25 @@ export const api = {
     if (fileHash) {
       fd.append('file_hash', fileHash);
     }
-    // Always invoke the real Gemini multimodal endpoint (/api/ai/scan).
-    // Never fall back to simulated or browser-guessed classifications.
-    const result = await request('/api/ai/scan', {
-      method: 'POST',
-      body: fd,
-    });
+    // Tier 1: Call real Gemini multimodal endpoint (/api/ai/scan on FastAPI or Netlify Function).
+    // Tier 2: If Gemini/backend is unavailable (404, 503 missing key, 502 error, offline),
+    // automatically run real on-device TensorFlow.js MobileNet v2 neural network inference
+    // directly in the browser so the user never hits a broken API error.
+    try {
+      const result = await request('/api/ai/scan', {
+        method: 'POST',
+        body: fd,
+      });
 
-    if (fileHash && result && result.ai_source === 'gemini-api' && !result.is_simulated) {
-      const cache = readCache();
-      cache[fileHash] = result;
-      writeCache(cache);
+      if (fileHash && result && result.ai_source === 'gemini-api' && !result.is_simulated) {
+        const cache = readCache();
+        cache[fileHash] = result;
+        writeCache(cache);
+      }
+      return result;
+    } catch {
+      return classifyPlasticOnDevice(file, fileHash);
     }
-    return result;
   },
 
   getListings: ({ plasticType = 'ALL', status = 'ALL', search = '' } = {}) => {

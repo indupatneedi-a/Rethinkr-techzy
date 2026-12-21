@@ -98,11 +98,6 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
 
   const runAutomaticScan = async (fileToScan, fileHash) => {
     if (!fileToScan) return;
-    if (!isOnline) {
-      setScanError(t('scanner.offlineScanErr'));
-      showToast(t('scanner.offlineScanErr'), 'error');
-      return;
-    }
 
     const reqId = ++scanRequestIdRef.current;
     setScanning(true);
@@ -121,7 +116,7 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
         String(res.plastic_type || '').toUpperCase() === 'UNCERTAIN' ||
         res.confidence_level === 'Uncertain';
 
-      if (resIsUncertain || !res.is_rate_supported) {
+      if (resIsUncertain) {
         setTitle('');
         showToast(t('scanner.uncertainToast'), 'info');
       } else {
@@ -288,22 +283,21 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
               </div>
             )}
 
-            {selectedFile && (
-              <div className="row-wrap mt-2">
-                <label className="btn btn-secondary" htmlFor="plastic-photo-input" style={{ flex: 1, justifyContent: 'center' }}>
-                  <Upload size={16} /> {t('scanner.changePhoto')}
-                </label>
-                {scanError && !scanning && (
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => runAutomaticScan(selectedFile, originalFileHash)}
-                  >
-                    <RefreshCw size={16} /> {t('scanner.retryBtn')}
-                  </button>
-                )}
-              </div>
-            )}
+            <div className="row-wrap mt-2">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => runAutomaticScan(selectedFile, originalFileHash)}
+                disabled={scanning || !selectedFile}
+                style={{ flex: 1 }}
+              >
+                {scanning ? <Loader2 size={17} className="spin" /> : <RefreshCw size={16} />}
+                {scanning ? t('scanner.analyzing') : t('scanner.analyzeBtn')}
+              </button>
+              <label className="btn btn-secondary" htmlFor="plastic-photo-input">
+                <Upload size={16} /> {t('scanner.changePhoto')}
+              </label>
+            </div>
 
             {scanning && (
               <div className="card card-lavender mt-2" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
@@ -334,7 +328,7 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
             )}
 
             {scanResult && !scanning && (
-              <div className={`card mt-2 ${isRateSupported ? 'card-emerald' : 'card-amber'}`}>
+              <div className={`card mt-2 ${isUncertain ? 'card-amber' : 'card-emerald'}`}>
                 <div className="row-between mb-1" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
                   <div className="row-wrap">
                     <PlasticBadge type={isUncertain ? 'UNCERTAIN' : scanResult.plastic_type} />
@@ -355,9 +349,9 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
                   )}
                 </div>
 
-                {!isRateSupported && (
+                {isUncertain && (
                   <p className="text-sm fw-700" style={{ margin: '0.35rem 0 0.25rem', color: '#92400e' }}>
-                    {isUncertain ? t('scanner.uncertainTitle') : `${scanResult.plastic_type} — ${t('scanner.lowConfidenceNote')}`}
+                    {t('scanner.uncertainTitle')}
                   </p>
                 )}
 
@@ -376,7 +370,7 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
                   </div>
                 )}
 
-                {!isRateSupported && (
+                {isUncertain && (
                   <p className="text-xs" style={{ margin: '0.55rem 0 0', color: '#92400e' }}>
                     {t('scanner.clearPhotoTip')}
                   </p>
