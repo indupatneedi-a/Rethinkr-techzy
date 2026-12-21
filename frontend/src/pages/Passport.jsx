@@ -144,17 +144,34 @@ export default function Passport({ showToast }) {
 
             <div className="grid-2">
               <div className="card card-emerald">
-                <div className="text-xs fw-700" style={{ color: '#065f46' }}>
-                  {passport.is_verified_recycled ? t('passport.confirmedPayout') : t('passport.estimatedValue')}
-                </div>
-                <div className="value-highlight">
-                  {passport.final_payout
-                    ? formatINR(passport.final_payout)
-                    : formatINR((Number(passport.estimated_rate_per_kg) || 0) * (Number(passport.weight_kg) || 0))}
-                </div>
-                <div className="text-xs text-muted">
-                  ₹{passport.estimated_rate_per_kg}/{t('common.kg')}
-                </div>
+                {passport.final_payout ? (
+                  <>
+                    <div className="text-xs fw-700" style={{ color: '#065f46' }}>
+                      {t('passport.confirmedPayout')}
+                    </div>
+                    <div className="value-highlight">
+                      {formatINR(passport.final_payout)}
+                    </div>
+                    <div className="text-xs text-muted">
+                      {Number(Number(passport.estimated_rate_per_kg || 0).toFixed(2))} ₹/{t('common.kg')} • {t('scanner.indicativeRate')}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-xs fw-700" style={{ color: '#065f46' }}>
+                      {t('scanner.estMarketRate')}
+                    </div>
+                    <div className="text-sm fw-700" style={{ color: '#064e3b' }}>
+                      {passport.plastic_type} • {qualityLabel(passport.quality_grade)}
+                    </div>
+                    <div className="value-highlight">
+                      {Number(Number(passport.estimated_rate_per_kg || 0).toFixed(2))} ₹/{t('common.kg')}
+                    </div>
+                    <div className="text-xs text-muted">
+                      {t('scanner.indicativeRate')}
+                    </div>
+                  </>
+                )}
               </div>
               <div className="card card-lavender">
                 <div className="text-xs fw-700" style={{ color: '#5b21b6' }}>

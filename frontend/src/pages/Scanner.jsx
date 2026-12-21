@@ -11,7 +11,7 @@ import {
   Upload,
   Wand2,
 } from 'lucide-react';
-import { api, formatINR } from '../api.js';
+import { api } from '../api.js';
 import { compressImage } from '../utils/imageCompress.js';
 import { saveOfflineDraft } from '../utils/offlineQueue.js';
 import { PlasticBadge } from '../components/StatusBadge.jsx';
@@ -28,7 +28,7 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
   const [previewUrl, setPreviewUrl] = useState('');
   const [compressionInfo, setCompressionInfo] = useState(null);
   const [hint, setHint] = useState('');
-  const [weightKg, setWeightKg] = useState(10);
+  const [weightKg, setWeightKg] = useState('');
   const [scanning, setScanning] = useState(false);
   const [scanResult, setScanResult] = useState(null);
 
@@ -50,13 +50,11 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
   }, [activeUser?.id]);
 
   useEffect(() => {
-    const safeWeight = Number(weightKg);
-    if (!Number.isFinite(safeWeight) || safeWeight <= 0 || !isOnline) return;
+    if (!isOnline) return;
     const timer = setTimeout(() => {
       api.estimate({
         plastic_type: plasticType,
         quality_grade: qualityGrade,
-        weight_kg: safeWeight,
       })
         .then((res) => {
           setEstimate(res?.value_estimate || null);
@@ -66,7 +64,7 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
         .catch(() => {});
     }, 220);
     return () => clearTimeout(timer);
-  }, [plasticType, qualityGrade, weightKg, isOnline]);
+  }, [plasticType, qualityGrade, isOnline]);
 
   const handleFileChange = async (e) => {
     const raw = e.target.files?.[0];
@@ -89,7 +87,12 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
     }
     setScanning(true);
     try {
-      const res = await api.scanImage(selectedFile, Number(weightKg) || 5, hint);
+      const numericWeight = Number(weightKg);
+      const res = await api.scanImage(
+        selectedFile,
+        Number.isFinite(numericWeight) && numericWeight > 0 ? numericWeight : undefined,
+        hint
+      );
       setScanResult(res);
       setPlasticType(res.plastic_type);
       setQualityGrade(res.quality_grade);
@@ -111,12 +114,17 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
   };
 
   const handleSaveOffline = () => {
+    const numericWeight = Number(weightKg);
+    if (!Number.isFinite(numericWeight) || numericWeight <= 0) {
+      showToast(t('scanner.enterWeightErr'), 'error');
+      return;
+    }
     saveOfflineDraft({
       seller_id: activeUser?.id || 1,
       title: title.trim() || `${qualityGrade} ${plasticType} Plastic Batch`,
       plastic_type: plasticType,
       quality_grade: qualityGrade,
-      weight_kg: Number(weightKg) || 5,
+      weight_kg: numericWeight,
       location: location.trim() || 'Kakinada, AP',
       pickup_mode: pickupMode,
       notes: notes.trim(),
@@ -139,6 +147,11 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
       handleSaveOffline();
       return;
     }
+    const numericWeight = Number(weightKg);
+    if (!Number.isFinite(numericWeight) || numericWeight <= 0) {
+      showToast(t('scanner.enterWeightErr'), 'error');
+      return;
+    }
     setSubmitting(true);
     try {
       const created = await api.createListing({
@@ -146,7 +159,7 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
         title: title.trim() || `${qualityGrade} ${plasticType} Plastic Batch`,
         plastic_type: plasticType,
         quality_grade: qualityGrade,
-        weight_kg: Number(weightKg) || 1,
+        weight_kg: numericWeight,
         location: location.trim(),
         notes: notes.trim(),
         pickup_mode: pickupMode,
@@ -370,45 +383,26 @@ export default function Scanner({ activeUser, isOnline, showToast, onDraftSaved 
             </div>
 
             {estimate && (() => {
-              const weightNum = Math.max(0.01, Number(estimate.weight_kg) || 1);
-              const singleRate = Number(estimate.estimated_rate_per_kg) || 0;
-              const singleTotal = Math.round(singleRate * weightNum * 100) / 100;
-              const ratePer100g = Math.round(singleRate * 10) / 100;
-              const ratePerGram = Math.round((singleRate / 1000) * 10000) / 10000;
-              const isSmallWeight = weightNum < 1;
+              const ratePerKg = Number(estimate.estimated_rate_per_kg);
+              const formattedRate = Number.isFinite(ratePerKg)
+                ? Number(ratePerKg.toFixed(2)).toString()
+                : '—';
 
               return (
                 <div className="card card-emerald" style={{ padding: '0.9rem 1rem' }}>
-                  <div className="row-between">
-                    <div>
-                      <span className="text-xs fw-700" style={{ color: '#065f46' }}>
-                        {t('scanner.estMarketValue')} ({estimate.plastic_type} • {qualityLabel(estimate.quality_grade)})
-                      </span>
-                      <div className="value-highlight">
-                        {formatINR(singleTotal)}
-                      </div>
-                      <span className="text-xs text-muted">
-                        {isSmallWeight
-                          ? `${Math.round(weightNum * 1000)} g × ₹${ratePerGram}/g`
-                          : `${weightNum} ${t('common.kg')} × ₹${singleRate}/${t('common.kg')}`}
-                      </span>
+                  <div className="stack-sm" style={{ gap: '0.2rem' }}>
+                    <span className="text-xs fw-700" style={{ color: '#065f46' }}>
+                      {t('scanner.estMarketRate')}
+                    </span>
+                    <div className="text-sm fw-700" style={{ color: '#064e3b' }}>
+                      {estimate.plastic_type} • {qualityLabel(estimate.quality_grade)}
                     </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <span className="text-xs text-muted">{t('scanner.indicativeRate')}</span>
-                      <div className="fw-700 text-sm">
-                        {isSmallWeight
-                          ? `₹${ratePerGram}/g (₹${ratePer100g}/100g)`
-                          : `₹${singleRate}/${t('common.kg')}`}
-                      </div>
-                      <div className="text-xs text-muted">
-                        {isSmallWeight
-                          ? `₹${singleRate}/${t('common.kg')}`
-                          : `₹${ratePer100g}/100g • ₹${ratePerGram}/g`}
-                      </div>
-                      <span className="text-xs" style={{ color: '#0f7a4a' }}>
-                        ~{estimate.co2_potential_kg} {t('common.kg')} {t('scanner.co2Potential')}
-                      </span>
+                    <div className="value-highlight">
+                      {formattedRate} ₹/{t('common.kg')}
                     </div>
+                    <span className="text-xs text-muted">
+                      {t('scanner.indicativeRate')}
+                    </span>
                   </div>
                 </div>
               );

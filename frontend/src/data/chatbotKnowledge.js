@@ -1,3 +1,20 @@
+import { PLASTIC_MARKET_RATES, QUALITY_MULTIPLIERS } from '../utils/localFallbackApi.js';
+
+function formatRateLines(unitLabel) {
+  return Object.entries(PLASTIC_MARKET_RATES)
+    .map(([code, info]) => {
+      const rate = Number(((info.min + info.max) / 2).toFixed(2));
+      const numMatch = info.label.match(/\(#\d+\)/);
+      const tag = numMatch ? ` ${numMatch[0]}` : '';
+      return `• **${code}${tag}:** ${rate} ₹/${unitLabel}`;
+    })
+    .join('\n');
+}
+
+function pct(key) {
+  return `${Math.round((QUALITY_MULTIPLIERS[key] || 0) * 100)}%`;
+}
+
 // Customized RETHINKR Prototype Knowledge Base (English, Telugu, Hindi)
 // Uses weighted cross-lingual keyword matching so it answers accurately offline
 // in whichever language the user chose (en, te, hi).
@@ -10,7 +27,7 @@ export const CHATBOT_UI = {
     placeholder: 'Ask anything about RETHINKR...',
     send: 'Send',
     greeting:
-      'Hi! I am the **RETHINKR Guide Assistant**. Ask me anything about this prototype — AI plastic scanning, single per-kg/gram pricing, marketplace offers, QR Plastic Impact Passport, offline mode, languages, or Team TechZy!',
+      'Hi! I am the **RETHINKR Guide Assistant**. Ask me anything about this prototype — AI plastic scanning, indicative ₹/kg market rates, marketplace offers, QR Plastic Impact Passport, offline mode, languages, or Team TechZy!',
     quickQuestions: [
       'How does RETHINKR work?',
       'How is plastic price calculated?',
@@ -19,7 +36,7 @@ export const CHATBOT_UI = {
       'Who built RETHINKR?',
     ],
     fallback:
-      'I am trained specifically to explain the **RETHINKR prototype**. You can ask me about:\n• **How RETHINKR works** (8-step flow)\n• **AI Plastic Scanner** & photo compression\n• **Plastic prices per kg / gram** (PET, HDPE, PP, LDPE...)\n• **Marketplace & buyer offers**\n• **Collection, logistics & recycler confirmation**\n• **QR Plastic Impact Passport**\n• **Offline mode & Telugu/English/Hindi languages**\n• **Tech stack, story & Team TechZy**',
+      'I am trained specifically to explain the **RETHINKR prototype**. You can ask me about:\n• **How RETHINKR works** (8-step flow)\n• **AI Plastic Scanner** & photo compression\n• **Indicative market rates (₹/kg)** (PET, HDPE, PP, LDPE...)\n• **Marketplace & buyer offers**\n• **Collection, logistics & recycler confirmation**\n• **QR Plastic Impact Passport**\n• **Offline mode & Telugu/English/Hindi languages**\n• **Tech stack, story & Team TechZy**',
   },
   te: {
     buttonLabel: 'RETHINKR సహాయకుడు',
@@ -28,7 +45,7 @@ export const CHATBOT_UI = {
     placeholder: 'RETHINKR గురించి ఏదైనా అడగండి...',
     send: 'పంపండి',
     greeting:
-      'నమస్కారం! నేను **RETHINKR గైడ్ అసిస్టెంట్**. ఈ ప్రోటోటైప్ గురించి మీకు ఏ సందేహమైనా అడగండి — AI ప్లాస్టిక్ స్కానర్, కిలో/గ్రాము ధరల లెక్కింపు, మార్కెట్‌ప్లేస్ ఆఫర్లు, QR పాస్‌పోర్ట్, ఆఫ్‌లైన్ మోడ్ లేదా టీమ్ టెక్‌జీ!',
+      'నమస్కారం! నేను **RETHINKR గైడ్ అసిస్టెంట్**. ఈ ప్రోటోటైప్ గురించి మీకు ఏ సందేహమైనా అడగండి — AI ప్లాస్టిక్ స్కానర్, ₹/కిలో సూచిక మార్కెట్ ధరలు, మార్కెట్‌ప్లేస్ ఆఫర్లు, QR పాస్‌పోర్ట్, ఆఫ్‌లైన్ మోడ్ లేదా టీమ్ టెక్‌జీ!',
     quickQuestions: [
       'RETHINKR ఎలా పనిచేస్తుంది?',
       'ప్లాస్టిక్ ధర ఎలా లెక్కిస్తారు?',
@@ -37,7 +54,7 @@ export const CHATBOT_UI = {
       'RETHINKR ఎవరు నిర్మించారు?',
     ],
     fallback:
-      'నేను **RETHINKR ప్రోటోటైప్** గురించి వివరించడానికి రూపొందించబడ్డాను. మీరు వీటిని అడగవచ్చు:\n• **RETHINKR ఎలా పనిచేస్తుంది?** (8 దశలు)\n• **AI ప్లాస్టిక్ స్కానర్** & ఫోటో కంప్రెషన్\n• **కిలో / గ్రాము ధరలు** (PET, HDPE, PP, LDPE...)\n• **మార్కెట్‌ప్లేస్ & కొనుగోలుదారు ఆఫర్లు**\n• **లాజిస్టిక్స్ & రీసైక్లర్ ధృవీకరణ**\n• **QR ప్లాస్టిక్ ఇంపాక్ట్ పాస్‌పోర్ట్**\n• **ఆఫ్‌లైన్ మోడ్ & భాషలు (తెలుగు/English/हिन्दी)**',
+      'నేను **RETHINKR ప్రోటోటైప్** గురించి వివరించడానికి రూపొందించబడ్డాను. మీరు వీటిని అడగవచ్చు:\n• **RETHINKR ఎలా పనిచేస్తుంది?** (8 దశలు)\n• **AI ప్లాస్టిక్ స్కానర్** & ఫోటో కంప్రెషన్\n• **సూచిక మార్కెట్ ధరలు (₹/కిలో)** (PET, HDPE, PP, LDPE...)\n• **మార్కెట్‌ప్లేస్ & కొనుగోలుదారు ఆఫర్లు**\n• **లాజిస్టిక్స్ & రీసైక్లర్ ధృవీకరణ**\n• **QR ప్లాస్టిక్ ఇంపాక్ట్ పాస్‌పోర్ట్**\n• **ఆఫ్‌లైన్ మోడ్ & భాషలు (తెలుగు/English/हिन्दी)**',
   },
   hi: {
     buttonLabel: 'RETHINKR सहायक',
@@ -46,7 +63,7 @@ export const CHATBOT_UI = {
     placeholder: 'RETHINKR के बारे में कुछ भी पूछें...',
     send: 'भेजें',
     greeting:
-      'नमस्ते! मैं **RETHINKR गाइड असिस्टेंट** हूँ। इस प्रोटोटाइप से जुड़ा कोई भी सवाल पूछें — AI प्लास्टिक स्कैनर, प्रति किलो/ग्राम कीमत, मार्केटप्लेस ऑफ़र, QR पासपोर्ट, ऑफ़लाइन मोड या टीम टेकज़ी!',
+      'नमस्ते! मैं **RETHINKR गाइड असिस्टेंट** हूँ। इस प्रोटोटाइप से जुड़ा कोई भी सवाल पूछें — AI प्लास्टिक स्कैनर, संकेतिक ₹/किग्रा बाज़ार दरें, मार्केटप्लेस ऑफ़र, QR पासपोर्ट, ऑफ़लाइन मोड या टीम टेकज़ी!',
     quickQuestions: [
       'RETHINKR कैसे काम करता है?',
       'प्लास्टिक की कीमत कैसे तय होती है?',
@@ -55,7 +72,7 @@ export const CHATBOT_UI = {
       'RETHINKR किसने बनाया है?',
     ],
     fallback:
-      'मैं खास तौर पर **RETHINKR प्रोटोटाइप** समझाने के लिए बना हूँ। आप मुझसे पूछ सकते हैं:\n• **RETHINKR कैसे काम करता है?** (8 चरण)\n• **AI प्लास्टिक स्कैनर** और फ़ोटो संपीड़न\n• **प्रति किलो / ग्राम दरें** (PET, HDPE, PP, LDPE...)\n• **मार्केटप्लेस और खरीदार ऑफ़र**\n• **लॉजिस्टिक्स और रीसाइक्लर पुष्टि**\n• **QR प्लास्टिक इम्पैक्ट पासपोर्ट**\n• **ऑफ़लाइन मोड और भाषाएँ (English/తెలుగు/हिन्दी)**',
+      'मैं खास तौर पर **RETHINKR प्रोटोटाइप** समझाने के लिए बना हूँ। आप मुझसे पूछ सकते हैं:\n• **RETHINKR कैसे काम करता है?** (8 चरण)\n• **AI प्लास्टिक स्कैनर** और फ़ोटो संपीड़न\n• **संकेतिक बाज़ार दरें (₹/किग्रा)** (PET, HDPE, PP, LDPE...)\n• **मार्केटप्लेस और खरीदार ऑफ़र**\n• **लॉजिस्टिक्स और रीसाइक्लर पुष्टि**\n• **QR प्लास्टिक इम्पैक्ट पासपोर्ट**\n• **ऑफ़लाइन मोड और भाषाएँ (English/తెలుగు/हिन्दी)**',
   },
 };
 
@@ -79,9 +96,9 @@ const TOPICS = [
       'कीमत', 'दाम', 'दर', 'मूल्य', 'रुपये', 'किलो', 'ग्राम', 'कमाई', 'आय', 'भुगतान',
     ],
     answers: {
-      en: '**Single Exact Price Estimator (No Range Confusion!)**\nWhen you upload a photo and choose/confirm the plastic type & condition, RETHINKR displays **one clear rate per kg, per 100g, and per gram** plus one estimated total:\n• **PET (#1):** ₹25/kg (₹2.50/100g • ₹0.025/g)\n• **HDPE (#2):** ₹33/kg (₹3.30/100g)\n• **PP (#5):** ₹23/kg (₹2.30/100g)\n• **LDPE (#4):** ₹17/kg (₹1.70/100g)\n• **PVC (#3):** ₹15/kg (₹1.50/100g)\n• **PS (#6):** ₹12/kg (₹1.20/100g)\n• **OTHER (#7):** ₹10/kg (₹1.00/100g)\n\nCondition multipliers apply automatically: **Clean (100%)**, **Slightly Soiled (85%)**, **Crushed / Mixed (72%)**, and **Heavily Contaminated (45%)**. Final payout is confirmed through buyer offers & recycler weighing.',
-      te: '**ఒకే ఖచ్చితమైన ధర అంచనా (కిలో / 100గ్రా / గ్రాము)**\nమీరు ఫోటో అప్‌లోడ్ చేసిన తర్వాత, ప్లాస్టిక్ రకం & నాణ్యత ఆధారంగా **ఒకే ఒక స్పష్టమైన ధర** చూపిస్తుంది:\n• **PET (#1):** ₹25/కిలో (₹2.50/100గ్రా)\n• **HDPE (#2):** ₹33/కిలో (₹3.30/100గ్రా)\n• **PP (#5):** ₹23/కిలో (₹2.30/100గ్రా)\n• **LDPE (#4):** ₹17/కిలో (₹1.70/100గ్రా)\n• **PVC (#3):** ₹15/కిలో (₹1.50/100గ్రా)\n• **PS (#6):** ₹12/కిలో (₹1.20/100గ్రా)\n• **OTHER (#7):** ₹10/కిలో (₹1.00/100గ్రా)\n\nనాణ్యత ఆధారంగా ధర మారుతుంది: **శుభ్రమైనది (100%)**, **కొద్దిగా మురికి (85%)**, **నలిగిన/మిశ్రమం (72%)**, **ఎక్కువ కలుషితం (45%)**.',
-      hi: '**एक सटीक मूल्य अनुमान (प्रति किलो / 100 ग्राम / ग्राम)**\nफ़ोटो अपलोड करने के बाद, RETHINKR प्लास्टिक प्रकार और स्थिति के आधार पर **एक स्पष्ट दर** दिखाता है:\n• **PET (#1):** ₹25/किग्रा (₹2.50/100ग्राम)\n• **HDPE (#2):** ₹33/किग्रा (₹3.30/100ग्राम)\n• **PP (#5):** ₹23/किग्रा (₹2.30/100ग्राम)\n• **LDPE (#4):** ₹17/किग्रा (₹1.70/100ग्राम)\n• **PVC (#3):** ₹15/किग्रा (₹1.50/100ग्राम)\n• **PS (#6):** ₹12/किग्रा (₹1.20/100ग्राम)\n• **OTHER (#7):** ₹10/किग्रा (₹1.00/100ग्राम)\n\nस्थिति गुणांक: **साफ़ (100%)**, **हल्का गंदा (85%)**, **कुचला/मिश्रित (72%)**, **अत्यधिक दूषित (45%)**।',
+      en: `**Estimated Market Rate (₹/kg)**\nWhen you scan a photo or select a plastic type & condition, RETHINKR displays **only the indicative market rate per kilogram (₹/kg)**:\n${formatRateLines('kg')}\n\nCondition multipliers apply automatically: **Clean (${pct('Clean')})**, **Slightly Soiled (${pct('Slightly Soiled')})**, **Crushed / Mixed (${pct('Crushed / Mixed')})**, and **Heavily Contaminated (${pct('Heavily Contaminated')})**. Final payout is confirmed through buyer offers & recycler weighing.`,
+      te: `**అంచనా మార్కెట్ రేటు (₹/కిలో)**\nమీరు ఫోటో స్కాన్ చేసినప్పుడు లేదా ప్లాస్టిక్ రకం & నాణ్యత ఎంచుకున్నప్పుడు, RETHINKR **కిలోగ్రాముకు సూచిక మార్కెట్ ధర (₹/కిలో)** మాత్రమే చూపిస్తుంది:\n${formatRateLines('kg')}\n\nనాణ్యత ఆధారంగా ధర మారుతుంది: **శుభ్రమైనది (${pct('Clean')})**, **కొద్దిగా మురికి (${pct('Slightly Soiled')})**, **నలిగిన/మిశ్రమం (${pct('Crushed / Mixed')})**, **ఎక్కువ కలుషితం (${pct('Heavily Contaminated')})**.`,
+      hi: `**अनुमानित बाज़ार दर (₹/किग्रा)**\nफ़ोटो स्कैन करने या प्लास्टिक प्रकार और स्थिति चुनने पर RETHINKR केवल **प्रति किलोग्राम संकेतिक बाज़ार दर (₹/किग्रा)** दिखाता है:\n${formatRateLines('kg')}\n\nस्थिति गुणांक: **साफ़ (${pct('Clean')})**, **हल्का गंदा (${pct('Slightly Soiled')})**, **कुचला/मिश्रित (${pct('Crushed / Mixed')})**, **अत्यधिक दूषित (${pct('Heavily Contaminated')})**।`,
     },
   },
   {
@@ -121,9 +138,9 @@ const TOPICS = [
       'कैसे काम करता', 'चरण', 'समझाओ', 'क्या है', 'प्रोटोटाइप', 'सुविधाएँ', 'फीचर',
     ],
     answers: {
-      en: '**RETHINKR** turns plastic waste into an identifiable, valuable, and reusable resource in **8 simple steps**:\n1. **Register / Login / Viewer** + choose language (English, Telugu, Hindi)\n2. **Scan Plastic** with compressed mobile photo upload\n3. **Single Value Estimate** per kg/100g/gram based on resin & quality\n4. **Circular Recommendations** (recycling, reuse, upcycling)\n5. **List on Marketplace** & receive smart-matched buyer offers\n6. **Collection & Logistics** via registered collectors\n7. **QR Plastic Impact Passport** tracing every handoff\n8. **Verified Impact Dashboard** updated only after recycler confirmation!',
-      te: '**RETHINKR** ప్లాస్టిక్ వ్యర్థాలను **8 సులభమైన దశల్లో** విలువైన వనరుగా మారుస్తుంది:\n1. లాగిన్ / సైన్ అప్ / వీక్షకుడు + భాష ఎంపిక\n2. AI స్కానర్‌లో ఫోటో అప్‌లోడ్\n3. కిలో/గ్రాముకు **ఒకే స్పష్టమైన ధర** అంచనా\n4. సర్క్యులర్ (రీసైక్లింగ్ / అప్‌సైక్లింగ్) సూచనలు\n5. మార్కెట్‌ప్లేస్‌లో లిస్ట్ చేసి ఆఫర్లు పొందడం\n6. సేకరణదారు పికప్ & డెలివరీ\n7. QR ప్లాస్టిక్ ఇంపాక్ట్ పాస్‌పోర్ట్ ట్రాకింగ్\n8. రీసైక్లర్ నిర్ధారణ తర్వాతే ఇంపాక్ట్ డ్యాష్‌బోర్డ్ అప్‌డేట్!',
-      hi: '**RETHINKR** प्लास्टिक कचरे को **8 आसान चरणों** में उपयोगी संसाधन में बदलता है:\n1. लॉगिन / साइन अप / दर्शक + भाषा चुनें\n2. AI स्कैनर पर फ़ोटो अपलोड करें\n3. प्रति किलो/ग्राम **एक सटीक मूल्य** अनुमान\n4. सर्कुलर (रीसाइक्लिंग/अपसाइक्लिंग) सुझाव\n5. मार्केटप्लेस पर लिस्ट करके ऑफ़र पाएं\n6. संग्रहकर्ता पिकअप और डिलीवरी\n7. QR प्लास्टिक इम्पैक्ट पासपोर्ट ट्रैकिंग\n8. रीसाइक्लर पुष्टि के बाद ही इम्पैक्ट डैशबोर्ड अपडेट!',
+      en: '**RETHINKR** turns plastic waste into an identifiable, valuable, and reusable resource in **8 simple steps**:\n1. **Register / Login / Viewer** + choose language (English, Telugu, Hindi)\n2. **Scan Plastic** with compressed mobile photo upload\n3. **Estimated Market Rate** in ₹/kg based on detected plastic type & condition\n4. **Circular Recommendations** (recycling, reuse, upcycling)\n5. **List on Marketplace** & receive smart-matched buyer offers\n6. **Collection & Logistics** via registered collectors\n7. **QR Plastic Impact Passport** tracing every handoff\n8. **Verified Impact Dashboard** updated only after recycler confirmation!',
+      te: '**RETHINKR** ప్లాస్టిక్ వ్యర్థాలను **8 సులభమైన దశల్లో** విలువైన వనరుగా మారుస్తుంది:\n1. లాగిన్ / సైన్ అప్ / వీక్షకుడు + భాష ఎంపిక\n2. AI స్కానర్‌లో ఫోటో అప్‌లోడ్\n3. ప్లాస్టిక్ రకం & నాణ్యత ఆధారంగా **₹/కిలో** సూచిక మార్కెట్ రేటు\n4. సర్క్యులర్ (రీసైక్లింగ్ / అప్‌సైక్లింగ్) సూచనలు\n5. మార్కెట్‌ప్లేస్‌లో లిస్ట్ చేసి ఆఫర్లు పొందడం\n6. సేకరణదారు పికప్ & డెలివరీ\n7. QR ప్లాస్టిక్ ఇంపాక్ట్ పాస్‌పోర్ట్ ట్రాకింగ్\n8. రీసైక్లర్ నిర్ధారణ తర్వాతే ఇంపాక్ట్ డ్యాష్‌బోర్డ్ అప్‌డేట్!',
+      hi: '**RETHINKR** प्लास्टिक कचरे को **8 आसान चरणों** में उपयोगी संसाधन में बदलता है:\n1. लॉगिन / साइन अप / दर्शक + भाषा चुनें\n2. AI स्कैनर पर फ़ोटो अपलोड करें\n3. प्लास्टिक प्रकार व स्थिति के आधार पर **₹/किग्रा** संकेतिक दर\n4. सर्कुलर (रीसाइक्लिंग/अपसाइक्लिंग) सुझाव\n5. मार्केटप्लेस पर लिस्ट करके ऑफ़र पाएं\n6. संग्रहकर्ता पिकअप और डिलीवरी\n7. QR प्लास्टिक इम्पैक्ट पासपोर्ट ट्रैकिंग\n8. रीसाइक्लर पुष्टि के बाद ही इम्पैक्ट डैशबोर्ड अपडेट!',
     },
   },
   {

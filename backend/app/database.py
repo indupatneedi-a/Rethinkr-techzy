@@ -2,7 +2,7 @@ import json
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from .ai_service import calculate_value_estimate, get_circular_recommendations
 from .config import DATABASE_PATH
@@ -311,7 +311,7 @@ def row_to_dict(row: sqlite3.Row) -> Dict[str, Any]:
     return dict(row) if row is not None else {}
 
 
-def list_smart_buyer_matches(conn: sqlite3.Connection, plastic_type: str, weight_kg: float) -> List[Dict[str, Any]]:
+def list_smart_buyer_matches(conn: sqlite3.Connection, plastic_type: str, weight_kg: Optional[float] = None) -> List[Dict[str, Any]]:
     buyers = conn.execute(
         """
         SELECT id, name, role, location, organization, phone, accepted_materials
@@ -332,7 +332,7 @@ def list_smart_buyer_matches(conn: sqlite3.Connection, plastic_type: str, weight
             score += 8
         elif b["role"] == "buyer":
             score += 5
-        if weight_kg >= 15 and b["role"] == "recycler":
+        if weight_kg is not None and weight_kg >= 15 and b["role"] == "recycler":
             score += 2
         score = min(99, score)
         if accepts:

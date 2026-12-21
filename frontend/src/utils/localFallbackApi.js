@@ -136,7 +136,7 @@ function getOrigin() {
   return typeof window !== 'undefined' ? window.location.origin : 'https://rethinkr-techzy.netlify.app';
 }
 
-export function calculateValueEstimate(plasticType, qualityGrade, weightKg) {
+export function calculateValueEstimate(plasticType, qualityGrade, weightKg = null) {
   const upper = String(plasticType || 'OTHER').toUpperCase();
   const code = PLASTIC_MARKET_RATES[upper] ? upper : 'OTHER';
   const quality = QUALITY_MULTIPLIERS[qualityGrade] !== undefined ? qualityGrade : 'Slightly Soiled';
@@ -146,19 +146,21 @@ export function calculateValueEstimate(plasticType, qualityGrade, weightKg) {
   const minRate = round2(rateInfo.min * mult);
   const maxRate = round2(rateInfo.max * mult);
   const avgRate = round2((minRate + maxRate) / 2);
-  const safeWeight = Math.max(0.1, Number(weightKg) || 1);
+  const numericWeight = Number(weightKg);
+  const hasWeight = weightKg !== null && weightKg !== '' && Number.isFinite(numericWeight) && numericWeight > 0;
+  const safeWeight = hasWeight ? round2(numericWeight) : null;
 
   return {
     plastic_type: code,
     plastic_label: rateInfo.label,
     quality_grade: quality,
-    weight_kg: round2(safeWeight),
+    weight_kg: safeWeight,
     rate_min_per_kg: minRate,
     rate_max_per_kg: maxRate,
     estimated_rate_per_kg: avgRate,
-    estimated_min_value: round2(minRate * safeWeight),
-    estimated_max_value: round2(maxRate * safeWeight),
-    co2_potential_kg: round2(rateInfo.co2_per_kg * safeWeight),
+    estimated_min_value: safeWeight !== null ? round2(minRate * safeWeight) : null,
+    estimated_max_value: safeWeight !== null ? round2(maxRate * safeWeight) : null,
+    co2_potential_kg: safeWeight !== null ? round2(rateInfo.co2_per_kg * safeWeight) : null,
     currency: 'INR',
   };
 }
@@ -406,7 +408,7 @@ function listSmartBuyerMatches(store, plasticType, weightKg) {
       if (materials.includes(upper)) score += 30;
       if (b.role === 'recycler') score += 8;
       else if (b.role === 'buyer') score += 5;
-      if (Number(weightKg) >= 15 && b.role === 'recycler') score += 2;
+      if (weightKg !== null && weightKg !== undefined && Number(weightKg) >= 15 && b.role === 'recycler') score += 2;
       score = Math.min(99, score);
       return {
         id: b.id,
@@ -592,13 +594,13 @@ export const localApi = {
 
   async estimate(payload) {
     const store = readStore();
-    const est = calculateValueEstimate(payload.plastic_type, payload.quality_grade, payload.weight_kg);
+    const est = calculateValueEstimate(payload.plastic_type, payload.quality_grade, payload.weight_kg ?? null);
     const recs = getCircularRecommendations(est.plastic_type, est.quality_grade);
     const matches = listSmartBuyerMatches(store, est.plastic_type, est.weight_kg);
     return { value_estimate: est, circular_recommendations: recs, smart_matches: matches };
   },
 
-  async scanImage(file, weightKg = 5, hint = '') {
+  async scanImage(file, weightKg = null, hint = '') {
     const store = readStore();
     const metrics = await readImageMetricsAndThumb(file);
     const combinedText = `${file?.name || ''} ${hint || ''}`.toLowerCase();
@@ -641,7 +643,8 @@ export const localApi = {
       qualityGrade = 'Heavily Contaminated'; qualityNote = 'Dark or heavily textured image detected; please verify cleanliness manually before listing.';
     }
 
-    const safeWeight = Math.max(0.1, Number(weightKg) || 5);
+    const numericWeight = Number(weightKg);
+    const safeWeight = weightKg !== null && weightKg !== '' && Number.isFinite(numericWeight) && numericWeight > 0 ? numericWeight : null;
     const est = calculateValueEstimate(plasticType, qualityGrade, safeWeight);
     const recs = getCircularRecommendations(plasticType, qualityGrade);
 

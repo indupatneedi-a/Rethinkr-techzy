@@ -121,7 +121,7 @@ CIRCULAR_CATALOG: Dict[str, Dict[str, List[Dict[str, str]]]] = {
 def calculate_value_estimate(
     plastic_type: str,
     quality_grade: str,
-    weight_kg: float,
+    weight_kg: Optional[float] = None,
 ) -> Dict[str, Any]:
     code = plastic_type.upper() if plastic_type.upper() in PLASTIC_MARKET_RATES else "OTHER"
     quality = quality_grade if quality_grade in QUALITY_MULTIPLIERS else "Slightly Soiled"
@@ -131,19 +131,21 @@ def calculate_value_estimate(
     min_rate = round(rate_info["min"] * mult, 2)
     max_rate = round(rate_info["max"] * mult, 2)
     avg_rate = round((min_rate + max_rate) / 2, 2)
-    safe_weight = max(0.1, float(weight_kg))
+
+    has_weight = weight_kg is not None and float(weight_kg) > 0
+    safe_weight = round(float(weight_kg), 2) if has_weight else None
 
     return {
         "plastic_type": code,
         "plastic_label": rate_info["label"],
         "quality_grade": quality,
-        "weight_kg": round(safe_weight, 2),
+        "weight_kg": safe_weight,
         "rate_min_per_kg": min_rate,
         "rate_max_per_kg": max_rate,
         "estimated_rate_per_kg": avg_rate,
-        "estimated_min_value": round(min_rate * safe_weight, 2),
-        "estimated_max_value": round(max_rate * safe_weight, 2),
-        "co2_potential_kg": round(rate_info["co2_per_kg"] * safe_weight, 2),
+        "estimated_min_value": round(min_rate * safe_weight, 2) if safe_weight is not None else None,
+        "estimated_max_value": round(max_rate * safe_weight, 2) if safe_weight is not None else None,
+        "co2_potential_kg": round(rate_info["co2_per_kg"] * safe_weight, 2) if safe_weight is not None else None,
         "currency": "INR",
     }
 
@@ -370,7 +372,7 @@ async def analyze_plastic_image(
     content_type: str,
     filename: str = "",
     hint: str = "",
-    weight_kg: float = 5.0,
+    weight_kg: Optional[float] = None,
 ) -> Dict[str, Any]:
     result = await _analyze_with_gemini(image_bytes, content_type, hint)
     if result is None:

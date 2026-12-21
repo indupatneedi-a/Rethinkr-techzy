@@ -75,7 +75,7 @@ class UserCreate(BaseModel):
 class EstimateRequest(BaseModel):
     plastic_type: str
     quality_grade: str = "Clean"
-    weight_kg: float = Field(..., gt=0)
+    weight_kg: Optional[float] = Field(default=None, gt=0)
 
 
 class ListingCreate(BaseModel):
@@ -238,7 +238,7 @@ def estimate_value(payload: EstimateRequest):
 @app.post("/api/ai/scan")
 async def scan_plastic(
     image: UploadFile = File(...),
-    weight_kg: float = Form(5.0),
+    weight_kg: Optional[float] = Form(default=None),
     hint: str = Form(""),
 ):
     if not image.content_type or not image.content_type.startswith("image/"):
@@ -258,20 +258,21 @@ async def scan_plastic(
     saved_path = UPLOADS_DIR / saved_name
     saved_path.write_bytes(raw_bytes)
 
+    safe_weight = float(weight_kg) if (weight_kg is not None and float(weight_kg) > 0) else None
     try:
         analysis = await analyze_plastic_image(
             image_bytes=raw_bytes,
             content_type=image.content_type,
             filename=image.filename or "",
             hint=hint,
-            weight_kg=max(0.1, float(weight_kg)),
+            weight_kg=safe_weight,
         )
     except Exception as exc:
         saved_path.unlink(missing_ok=True)
         raise HTTPException(status_code=400, detail=f"Could not analyze image: {exc}") from exc
 
     with get_conn() as conn:
-        matches = list_smart_buyer_matches(conn, analysis["plastic_type"], max(0.1, float(weight_kg)))
+        matches = list_smart_buyer_matches(conn, analysis["plastic_type"], safe_weight)
 
     return {
         **analysis,

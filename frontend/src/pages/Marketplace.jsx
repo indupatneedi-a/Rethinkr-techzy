@@ -219,11 +219,14 @@ export default function Marketplace({ activeUser, showToast }) {
                   <div className="row-between">
                     <div>
                       <span className="text-xs text-muted">{t('marketplace.estValueRange')}</span>
+                      <div className="text-xs fw-700" style={{ color: '#064e3b' }}>
+                        {item.plastic_type} • {qualityLabel(item.quality_grade)}
+                      </div>
                       <div className="fw-700" style={{ color: '#0f7a4a', fontSize: '1.05rem' }}>
-                        {formatINR((Number(item.estimated_rate_per_kg) || 0) * (Number(item.weight_kg) || 0))}
+                        {Number(Number(item.estimated_rate_per_kg || 0).toFixed(2))} ₹/{t('common.kg')}
                       </div>
                       <span className="text-xs text-muted">
-                        ₹{item.estimated_rate_per_kg}/{t('common.kg')} (₹{(Number(item.estimated_rate_per_kg) / 10).toFixed(2)}/100g)
+                        {t('scanner.indicativeRate')}
                       </span>
                     </div>
                     <div style={{ textAlign: 'right' }}>
@@ -335,7 +338,7 @@ export default function Marketplace({ activeUser, showToast }) {
                 {t('marketplace.submittingAs')} <strong>{activeUser?.name}</strong> ({roleLabel(activeUser?.role)})
               </span>
               <div className="text-xs text-muted">
-                {t('marketplace.estRangeLabel')} {formatINR((Number(offerModalListing.estimated_rate_per_kg) || 0) * (Number(offerModalListing.weight_kg) || 0))} (₹{offerModalListing.estimated_rate_per_kg}/{t('common.kg')})
+                {t('marketplace.estRangeLabel')} {Number(Number(offerModalListing.estimated_rate_per_kg || 0).toFixed(2))} ₹/{t('common.kg')}
               </div>
             </div>
 

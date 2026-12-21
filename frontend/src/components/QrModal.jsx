@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink, Printer, X } from 'lucide-react';
-import { assetUrl, formatINR } from '../api.js';
+import { assetUrl } from '../api.js';
 import { PlasticBadge, StatusBadge } from './StatusBadge.jsx';
 import { useLanguage } from '../i18n/LanguageContext.jsx';
 
@@ -45,7 +45,7 @@ export default function QrModal({ listing, onClose }) {
           </div>
           <p className="fw-700" style={{ margin: '0.35rem 0 0.15rem' }}>{listing.title}</p>
           <p className="text-sm text-muted" style={{ margin: 0 }}>
-            {listing.weight_kg} {t('common.kg')} • {qualityLabel(listing.quality_grade)} • {t('qrModal.est')} {formatINR((Number(listing.estimated_rate_per_kg) || 0) * (Number(listing.weight_kg) || 0))} (₹{listing.estimated_rate_per_kg}/{t('common.kg')})
+            {listing.weight_kg} {t('common.kg')} • {qualityLabel(listing.quality_grade)} • {Number(Number(listing.estimated_rate_per_kg || 0).toFixed(2))} ₹/{t('common.kg')}
           </p>
           <p className="text-xs text-muted" style={{ margin: '0.5rem 0 0' }}>
             {t('qrModal.helper')}
