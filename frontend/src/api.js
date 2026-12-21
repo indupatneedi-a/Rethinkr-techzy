@@ -54,7 +54,9 @@ async function request(path, options = {}) {
     const err = new Error(
       resp.ok
         ? `Expected JSON from ${path} but received ${contentType || 'non-JSON response'}.`
-        : `API error (${resp.status})`
+        : path === '/api/ai/scan' && resp.status === 404
+          ? 'Automatic scanner endpoint (/api/ai/scan) was not found on this server (404). Deploy the Netlify Function with GEMINI_API_KEY or start the FastAPI backend / set VITE_API_URL.'
+          : `API error (${resp.status})`
     );
     err.status = resp.status;
     err.isStaticFallback = true;
@@ -120,7 +122,37 @@ export const api = {
       () => localApi.estimate(payload)
     ),
 
-  scanImage: (file, weightKg, fileHash = '') => {
+  scanImage: async (file, weightKg, fileHash = '') => {
+    const GEMINI_CACHE_KEY = 'rethinkr_gemini_scan_cache_v4';
+    const readCache = () => {
+      try {
+        const raw = localStorage.getItem(GEMINI_CACHE_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === 'object' ? parsed : {};
+      } catch {
+        return {};
+      }
+    };
+    const writeCache = (cache) => {
+      try {
+        const keys = Object.keys(cache);
+        if (keys.length > 40) {
+          keys.slice(0, keys.length - 40).forEach((k) => delete cache[k]);
+        }
+        localStorage.setItem(GEMINI_CACHE_KEY, JSON.stringify(cache));
+      } catch {
+        // Ignore storage quota errors
+      }
+    };
+
+    if (fileHash) {
+      const cache = readCache();
+      const cached = cache[fileHash];
+      if (cached && cached.ai_source === 'gemini-api' && !cached.is_simulated) {
+        return { ...cached, cached: true };
+      }
+    }
+
     const fd = new FormData();
     fd.append('image', file);
     const numericWeight = Number(weightKg);
@@ -130,12 +162,19 @@ export const api = {
     if (fileHash) {
       fd.append('file_hash', fileHash);
     }
-    // Always invoke the real FastAPI + Gemini multimodal endpoint.
+    // Always invoke the real Gemini multimodal endpoint (/api/ai/scan).
     // Never fall back to simulated or browser-guessed classifications.
-    return request('/api/ai/scan', {
+    const result = await request('/api/ai/scan', {
       method: 'POST',
       body: fd,
     });
+
+    if (fileHash && result && result.ai_source === 'gemini-api' && !result.is_simulated) {
+      const cache = readCache();
+      cache[fileHash] = result;
+      writeCache(cache);
+    }
+    return result;
   },
 
   getListings: ({ plasticType = 'ALL', status = 'ALL', search = '' } = {}) => {

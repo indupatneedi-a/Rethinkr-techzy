@@ -290,6 +290,50 @@ def _normalize_condition(raw_value: Any) -> Optional[str]:
     return None
 
 
+async def _discover_fallback_model(failed_model: str) -> Optional[str]:
+    """Discover an active image-capable Gemini Flash/Pro model if the configured model returns 404."""
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(
+                "https://generativelanguage.googleapis.com/v1beta/models",
+                headers={"x-goog-api-key": GEMINI_API_KEY},
+            )
+        if resp.status_code >= 400:
+            return None
+        models = resp.json().get("models", [])
+    except Exception:
+        return None
+
+    candidates: List[str] = []
+    for m in models:
+        methods = m.get("supportedGenerationMethods") or []
+        if "generateContent" not in methods:
+            continue
+        short = str(m.get("name", "")).removeprefix("models/")
+        if not short.startswith("gemini-") or short == failed_model:
+            continue
+        if re.search(r"embedding|imagen|veo|tts|audio|live|aqa|image-generation", short, re.I):
+            continue
+        if re.search(r"flash|pro", short, re.I):
+            candidates.append(short)
+
+    if not candidates:
+        return None
+
+    def _score(model_id: str) -> tuple:
+        s = 0
+        if re.search(r"flash", model_id, re.I):
+            s += 20
+        if not re.search(r"preview|exp", model_id, re.I):
+            s += 10
+        if re.search(r"lite", model_id, re.I):
+            s -= 2
+        return (s, model_id)
+
+    candidates.sort(key=_score, reverse=True)
+    return candidates[0]
+
+
 async def _analyze_with_gemini(image_bytes: bytes, content_type: str) -> Dict[str, Any]:
     if not GEMINI_API_KEY:
         raise GeminiNotConfiguredError(
@@ -301,7 +345,7 @@ async def _analyze_with_gemini(image_bytes: bytes, content_type: str) -> Dict[st
     encoded = base64.b64encode(image_bytes).decode("ascii")
     mime = content_type if content_type.startswith("image/") else "image/jpeg"
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+    active_model = GEMINI_MODEL
     payload = {
         "contents": [
             {
@@ -321,11 +365,22 @@ async def _analyze_with_gemini(image_bytes: bytes, content_type: str) -> Dict[st
 
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{active_model}:generateContent"
             resp = await client.post(
                 url,
                 headers={"x-goog-api-key": GEMINI_API_KEY},
                 json=payload,
             )
+            if resp.status_code == 404:
+                discovered = await _discover_fallback_model(active_model)
+                if discovered:
+                    active_model = discovered
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{active_model}:generateContent"
+                    resp = await client.post(
+                        url,
+                        headers={"x-goog-api-key": GEMINI_API_KEY},
+                        json=payload,
+                    )
     except httpx.TimeoutException as exc:
         raise GeminiAnalysisError(
             "Gemini API request timed out. Please try again."
@@ -344,7 +399,7 @@ async def _analyze_with_gemini(image_bytes: bytes, content_type: str) -> Dict[st
             detail = ""
         detail_suffix = f": {detail}" if detail else ""
         raise GeminiAnalysisError(
-            f"Gemini API error ({resp.status_code}) using model '{GEMINI_MODEL}'{detail_suffix}"
+            f"Gemini API error ({resp.status_code}) using model '{active_model}'{detail_suffix}"
         )
 
     try:
@@ -411,8 +466,8 @@ async def _analyze_with_gemini(image_bytes: bytes, content_type: str) -> Dict[st
         "explanation": explanation,
         "summary": explanation,
         "ai_source": "gemini-api",
-        "ai_source_label": f"Google Gemini API ({GEMINI_MODEL})",
-        "model_key": get_active_model_key(),
+        "ai_source_label": f"Google Gemini API ({active_model})",
+        "model_key": f"gemini:{active_model}:v4",
         "is_demo_fallback": False,
         "is_simulated": False,
     }
